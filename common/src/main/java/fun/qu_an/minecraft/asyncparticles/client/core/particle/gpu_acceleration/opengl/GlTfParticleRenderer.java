@@ -91,7 +91,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 		if (tickCount > 0) {
 			sources[pi].flush(tickCount * vertexSize); // offsetRelativeToMap = 0
 		}
-		int appendCount = pendingAppends.size();
+		int appendCount = Math.min(particleLimit, pendingAppends.size());
 		if (appendCount > 0) {
 			int offsetRelativeToMap = extractAppendParticles(prevGpuCamPos, pendingAppends, layerBatches[pi]);
 			sources[pi].flush(offsetRelativeToMap, appendCount * vertexSize);
@@ -125,7 +125,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 	private int extractAppendParticles(Vec3 prevGpuCamPos,
 	                                   List<TextureSheetParticle> pending,
 	                                   List<LayerBatch> batches) {
-		int appendCount = pending.size();
+		int appendCount = Math.min(particleLimit, pending.size());
 		int vertexSize = inputFormat.getVertexSize();
 
 		int pi = processingSrcIdx;
@@ -139,7 +139,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 		final long bufferAddress = MemoryUtil.memAddress(mappedBuffer) + offsetRelativeToMap;
 
 		Map<IParticleBatchKey, List<TextureSheetParticle>> layerMap = new Object2ReferenceOpenHashMap<>(batches.size());
-		for (int i = 0, pendingSize = Math.min(particleLimit, pending.size()); i < pendingSize; i++) {
+		for (int i = 0; i < appendCount; i++) {
 			TextureSheetParticle p = pending.get(i);
 			layerMap.computeIfAbsent(particlePipeline.batchKey(p), ignored -> new ReferenceArrayList<>()).add(p);
 		}

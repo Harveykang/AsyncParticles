@@ -252,7 +252,7 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 		int pi = processingSrcIdx;
 		SourceSlot source = sourceSlots[pi];
 		int tc = source.tickCount;
-		int ac = pendingAppends.size();
+		int ac = Math.min(particleLimit, pendingAppends.size());
 		if (ac > 0) {
 			if (!isMapped()) {
 				source.camPosition = prevGpuCamPos;
@@ -272,7 +272,7 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 	}
 
 	private void extractAppendParticles(List<TextureSheetParticle> pending, List<LayerBatch> batches) {
-		int appendCount = pending.size();
+		int appendCount = Math.min(particleLimit, pending.size());
 		int vertexSize = inputFormat.getVertexSize();
 		int pi = processingSrcIdx;
 		SourceSlot sourceSlot = sourceSlots[pi];
@@ -280,7 +280,7 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 		long bufferAddress = MemoryUtil.memAddress(mappedBuffer) + offset;
 
 		Map<IParticleBatchKey, List<TextureSheetParticle>> layerMap = new Object2ReferenceOpenHashMap<>();
-		for (int i = 0, pendingSize = Math.min(particleLimit, appendCount); i < pendingSize; i++) {
+		for (int i = 0; i < appendCount; i++) {
 			TextureSheetParticle p = pending.get(i);
 			layerMap.computeIfAbsent(particlePipeline.batchKey(p), a -> new ReferenceArrayList<>()).add(p);
 		}
