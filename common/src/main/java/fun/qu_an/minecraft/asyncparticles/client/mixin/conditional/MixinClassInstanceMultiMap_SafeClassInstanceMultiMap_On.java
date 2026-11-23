@@ -1,7 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
 import com.bawnorton.mixinsquared.TargetHandler;
-import fun.qu_an.minecraft.asyncparticles.client.util.IterationSafeArrayList;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.IterationSafeArrayList;
 import net.minecraft.util.ClassInstanceMultiMap;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;

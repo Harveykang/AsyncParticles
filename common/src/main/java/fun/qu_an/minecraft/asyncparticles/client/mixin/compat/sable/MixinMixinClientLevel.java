@@ -3,7 +3,7 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.sable;
 import com.bawnorton.mixinsquared.TargetHandler;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.SubLevel;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

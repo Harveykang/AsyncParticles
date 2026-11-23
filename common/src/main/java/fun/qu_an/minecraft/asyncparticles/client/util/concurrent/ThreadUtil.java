@@ -1,4 +1,4 @@
-package fun.qu_an.minecraft.asyncparticles.client.util;
+package fun.qu_an.minecraft.asyncparticles.client.util.concurrent;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickerThread;

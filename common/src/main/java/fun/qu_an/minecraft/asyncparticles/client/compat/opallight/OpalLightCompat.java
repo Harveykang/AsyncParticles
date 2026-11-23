@@ -2,8 +2,8 @@ package fun.qu_an.minecraft.asyncparticles.client.compat.opallight;
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
-import fun.qu_an.minecraft.asyncparticles.client.util.ParticleThreadLocal;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;

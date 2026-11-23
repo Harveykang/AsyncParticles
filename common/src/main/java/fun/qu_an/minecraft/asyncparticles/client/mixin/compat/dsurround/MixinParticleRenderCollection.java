@@ -3,7 +3,7 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.dsurround;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import fun.qu_an.minecraft.asyncparticles.client.addon.SpinLockProvider;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.particle.TextureSheetParticle;
 import org.orecruncher.dsurround.effects.particles.ParticleRenderCollection;
 import org.spongepowered.asm.mixin.Mixin;

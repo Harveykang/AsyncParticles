@@ -1,7 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.physicsmod;
 
 import com.bawnorton.mixinsquared.TargetHandler;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.diebuddies.minecraft.ParticleSpawner;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.Level;

@@ -1,7 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.physicsmod;
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.diebuddies.minecraft.weather.WeatherParticle;
 import net.diebuddies.physics.ocean.OceanWorld;
 import net.diebuddies.physics.snow.math.AABB3D;

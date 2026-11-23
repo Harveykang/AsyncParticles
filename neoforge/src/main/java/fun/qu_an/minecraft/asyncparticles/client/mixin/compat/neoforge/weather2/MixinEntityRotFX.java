@@ -2,7 +2,7 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.neoforge.weather2
 
 import extendedrenderer.ParticleManagerExtended;
 import extendedrenderer.particle.entity.EntityRotFX;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
 import org.spongepowered.asm.mixin.Mixin;

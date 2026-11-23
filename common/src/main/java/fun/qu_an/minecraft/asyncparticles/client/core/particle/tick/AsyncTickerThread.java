@@ -1,7 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.tick;
 
 import com.mojang.logging.LogUtils;
-import fun.qu_an.minecraft.asyncparticles.client.util.AsyncParticleWorkerThread;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.AsyncParticleWorkerThread;
 import org.slf4j.Logger;
 
 import java.util.concurrent.ForkJoinPool;

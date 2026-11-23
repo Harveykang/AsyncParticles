@@ -1,5 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.util;
 
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SpinLock;
+
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 

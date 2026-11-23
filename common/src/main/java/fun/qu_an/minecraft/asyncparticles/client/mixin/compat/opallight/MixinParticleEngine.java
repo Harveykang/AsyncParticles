@@ -2,7 +2,7 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.opallight;
 
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.core.BlockPos;

@@ -1,6 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat.create.neoforge;
 
-import fun.qu_an.minecraft.asyncparticles.client.util.HeightMap;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.HeightMap;
 import it.unimi.dsi.fastutil.longs.Long2ByteMap;
 import it.unimi.dsi.fastutil.longs.Long2ByteMaps;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenCustomHashMap;
