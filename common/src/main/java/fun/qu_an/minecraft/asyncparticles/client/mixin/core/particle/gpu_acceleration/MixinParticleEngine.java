@@ -12,9 +12,9 @@ import fun.qu_an.minecraft.asyncparticles.client.core.TaskHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.ParticleHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticleRenderer;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.MappingFailure;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import net.minecraft.client.particle.*;
-import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -25,7 +25,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Queue;
-import java.util.Set;
 
 @Mixin(value = ParticleEngine.class, priority = 1500)
 public abstract class MixinParticleEngine implements ParticleEngineAddon {
@@ -37,7 +36,7 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 
 	@ModifyExpressionValue(method = "countParticles", at = @At(value = "INVOKE", target = "Ljava/util/stream/IntStream;sum()I"))
 	private int modifyCount(int i) {
-		return i + GpuParticleBehavior.getInstance().gpuParticles.values().stream().mapToInt(Collection::size).sum();
+		return i + GpuParticleBehavior.getInstance().getGpuParticles().values().stream().mapToInt(Collection::size).sum();
 	}
 
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Ljava/util/Queue;add(Ljava/lang/Object;)Z"))
@@ -46,7 +45,7 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 			&& e instanceof TextureSheetParticle tsp
 			&& GpuParticleBehavior.getInstance().canRenderFast(tsp)) {
 			GpuParticleBehavior.getInstance().onAddGpu(tsp);
-			GpuParticleBehavior.getInstance().gpuParticles.computeIfAbsent(tsp.getRenderType(), k -> ParticleHelper.newParticleQueue()).add(tsp);
+			GpuParticleBehavior.getInstance().getGpuParticles().computeIfAbsent(tsp.getRenderType(), k -> ParticleHelper.newParticleQueue()).add(tsp);
 		} else {
 			original.call(instance, e);
 		}
@@ -60,13 +59,20 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 			return;
 		}
 		AsyncTickBehavior tickBehavior = AsyncTickBehavior.getInstance();
+		GpuParticleBehavior gpuParticleBehavior = GpuParticleBehavior.getInstance();
+		int publishedCapacity = 0;
 		if (tickBehavior.isTailTick()) {
-			GpuParticleBehavior.getInstance().flushBufferAndSwap();
+			try {
+				publishedCapacity = gpuParticleBehavior.flushBufferAndSwap();
+			} catch (MappingFailure e) {
+				gpuParticleBehavior.onMappingFailure(e);
+				return;
+			}
 		}
 		int sum = 0;
 		boolean tickAsync = ConfigHelper.isAsyncParticleTick() && tickBehavior.isParticlePhase();
 		TaskHelper taskHelper = tickBehavior.getTickTaskManager();
-		Map<ParticleRenderType, Queue<TextureSheetParticle>> gpuParticles = GpuParticleBehavior.getInstance().gpuParticles;
+		Map<ParticleRenderType, Queue<TextureSheetParticle>> gpuParticles = gpuParticleBehavior.getGpuParticles();
 		for (Map.Entry<ParticleRenderType, Queue<TextureSheetParticle>> entry : gpuParticles.entrySet()) {
 			Queue<TextureSheetParticle> queue = entry.getValue();
 			int size = queue.size();
@@ -88,14 +94,18 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 		if (!tickBehavior.isTailTick()) {
 			return;
 		}
-		GpuParticleBehavior gpuParticleBehavior = GpuParticleBehavior.getInstance();
-		gpuParticleBehavior.setUpNextTickRendering(sum);
+		gpuParticleBehavior.setUpNextTickRendering(Math.max(publishedCapacity, sum));
 		IParticleRenderer renderer = gpuParticleBehavior.getOrCreateRenderer();
-		renderer.prepareBuffer();
+		try {
+			renderer.prepareBuffer();
+		} catch (MappingFailure e) {
+			gpuParticleBehavior.onMappingFailure(e);
+			return;
+		}
 		if (!tickAsync && ConfigHelper.isTickRendererOnMainThread()) {
 			asyncparticles$tickRenderer(renderer);
 		} else {
-			if (OpalLightEarlyCompat.AVAILABLE && ConfigHelper.isOpalLightFixGpuCompat()) {
+			if (OpalLightEarlyCompat.AVAILABLE && sum != 0 && ConfigHelper.isOpalLightFixGpuCompat()) {
 				OpalLightCompat.capture();
 			}
 			taskHelper.addTask(() -> asyncparticles$tickRenderer(renderer));
@@ -104,6 +114,6 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 
 	@Unique
 	private void asyncparticles$tickRenderer(IParticleRenderer renderer) {
-		renderer.tick(GpuParticleBehavior.getInstance().getPerTickCameraPos(), GpuParticleBehavior.getInstance().gpuParticles);
+		renderer.tick(GpuParticleBehavior.getInstance().getPerTickCameraPos(), GpuParticleBehavior.getInstance().getGpuParticles());
 	}
 }

@@ -15,38 +15,41 @@ public class ReentrantSpinLock implements SpinLock {
 		}
 	}
 
+	@SuppressWarnings("unused")
 	private volatile Thread owner;
-	private int holdCount;
+	private int reentrantHolds;
 
 	@Override
 	public void lock() {
 		Thread currentThread = Thread.currentThread();
-		if (!OWNER.compareAndSet(this, null, currentThread)) {
-			if (currentThread == owner) {
-				holdCount++;
-				return;
-			}
-			int i = 0;
-			while (!OWNER.compareAndSet(this, null, currentThread)) {
-				if (i < 50){
-					Thread.onSpinWait();
-					++i;
-				} else {
-					Thread.yield();
-				}
-			}
+		if (owner == currentThread) {
+			++reentrantHolds;
+		} else if (!OWNER.compareAndSet(this, null, currentThread)) {
+			lockContended(currentThread);
 		}
-		holdCount = 1;
+	}
+
+	private void lockContended(Thread currentThread) {
+		int spins = 0;
+		do {
+			if (spins < 50) {
+				Thread.onSpinWait();
+				++spins;
+			} else {
+				Thread.yield();
+			}
+		} while (owner != null || !OWNER.compareAndSet(this, null, currentThread));
 	}
 
 	@Override
 	public void unlock() {
-		Thread currentThread = Thread.currentThread();
-		if (currentThread != owner) {
+		if (Thread.currentThread() != owner) {
 			throw new IllegalMonitorStateException("Attempt to unlock a lock held by another thread!");
 		}
-		if (--holdCount == 0) {
-			owner = null;
+		if (reentrantHolds == 0) {
+			OWNER.setRelease(this, null);
+		} else {
+			--reentrantHolds;
 		}
 	}
 }

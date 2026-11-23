@@ -1,12 +1,15 @@
 package fun.qu_an.minecraft.asyncparticles.client.util;
 
-import dev.architectury.injectables.annotations.ExpectPlatform;
-import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
+import dev.architectury.injectables.annotations.ExpectPlatform;
+import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
 import net.minecraft.ReportedException;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -23,6 +26,7 @@ import static java.lang.Math.abs;
 import static org.joml.Math.max;
 
 public class GameUtil {
+	private static final Direction[] DIRECTIONS = Direction.values();
 	public static final ParticleThreadLocal<BlockPos.MutableBlockPos> SHARED_POS = ParticleThreadLocal.withInitial(ThreadUtil::isOnMainThread, BlockPos.MutableBlockPos::new);
 	public static final ParticleThreadLocal<Vector3d> SHARED_VECTOR3D = ParticleThreadLocal.withInitial(ThreadUtil::isOnMainThread, Vector3d::new);
 
@@ -47,6 +51,22 @@ public class GameUtil {
 
 	public static double manhattanLength(Vec3 vec3) {
 		return abs(vec3.x) + abs(vec3.y) + abs(vec3.z);
+	}
+
+	public static int getVanillaLightColorFromNeighbor(ClientLevel level, BlockPos pos) {
+		// The broken block can still be opaque when the fragments spawn.
+		BlockPos.MutableBlockPos neighbor = new BlockPos.MutableBlockPos();
+		int block = 0;
+		int sky = 0;
+		for (Direction direction : DIRECTIONS) {
+			int light = LevelRenderer.getLightColor(level, neighbor.setWithOffset(pos, direction));
+			block = max(block, LightTexture.block(light));
+			sky = max(sky, LightTexture.sky(light));
+			if (block == 15 && sky == 15) {
+				break;
+			}
+		}
+		return LightTexture.pack(max(0, block - 1), sky == 15 ? 15 : max(0, sky - 1));
 	}
 
 	public static int getLightColorFromNeighbor(ClientLevel level, BlockPos pos) {

@@ -3,6 +3,7 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.figura;
 import com.bawnorton.mixinsquared.TargetHandler;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
+import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,6 +20,7 @@ public class MixinParticleEngine {
 	@Unique
 	private final Map<Particle, UUID> asyncparticles$concurrentFiguraParticleMap = new ConcurrentHashMap<>();
 
+	@Dynamic
 	@TargetHandler(
 		mixin = "org.figuramc.figura.mixin.particle.ParticleEngineMixin",
 		name = "figura$clearParticles"
@@ -28,6 +30,7 @@ public class MixinParticleEngine {
 		return asyncparticles$concurrentFiguraParticleMap.entrySet();
 	}
 
+	@Dynamic
 	@TargetHandler(
 		mixin = "org.figuramc.figura.mixin.particle.ParticleEngineMixin",
 		name = "tickParticleList"
@@ -37,6 +40,7 @@ public class MixinParticleEngine {
 		return asyncparticles$concurrentFiguraParticleMap.remove((Particle) key);
 	}
 
+	@Dynamic
 	@TargetHandler(
 		mixin = "org.figuramc.figura.mixin.particle.ParticleEngineMixin",
 		name = "figura$spawnParticle"

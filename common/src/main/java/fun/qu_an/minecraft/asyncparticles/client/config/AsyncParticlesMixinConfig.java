@@ -16,11 +16,10 @@ import static fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper.*;
 
 public class AsyncParticlesMixinConfig {
 	public static final Path MIXIN_CONFIG_FILE = Path.of("config", AsyncParticlesClient.MOD_ID, AsyncParticlesClient.MOD_ID + "-mixin.properties");
-	public static final int VERSION = 3;
+	public static final int VERSION = 4;
 	static String COMMENTS = """
 		safeBlockEntityMap: Boolean. Make 'LevelChunk#blockEntities' thread-safe.
-		safeClassInstanceMultiMap: Boolean. Make 'ClassInstanceMultiMap' thread-safe.
-		safeLegacyRandomSource: Boolean. Make LegacyRandomSource thread-safe.
+		safeEntityAccess: Boolean. Make client entity storage safe for particle threads.
 		particle$splitTick: Boolean. Enable recursive particle tick.
 		particle$noCulling: A comma-separated list of classes extending 'Particle' that should not be culled.
 		particle$noLightCache: A comma-separated list of classes extending 'Particle' that should not use the light cache.
@@ -28,10 +27,10 @@ public class AsyncParticlesMixinConfig {
 		particle$lockProvider: A comma-separated list of classes extending 'Particle' that provide a spin lock.
 		replaceRandom: A comma-separated list of classes that require multithreaded random sources.
 		create$contraptionNoParticleCollision: A comma-separated list of classes extending 'AbstractContraptionEntity' that should not collide with particles.
-		immersivePortals$MixinEnabled: Boolean. Enable Immersive Portals compatibility. Requires a restart.
 		""";
 	static final MixinConfigObj CONFIG;
 	private static MixinConfigObj toSaveConfig;
+	private static Properties futureProperties;
 
 	static {
 		try {
@@ -57,24 +56,26 @@ public class AsyncParticlesMixinConfig {
 
 		MixinConfigObj configObj = new MixinConfigObj();
 		configObj.read(properties);
-		configObj = upgrade(configObj.version, configObj);
+		futureProperties = configObj.version > VERSION ? properties : null;
+		configObj = upgrade(configObj.version, configObj, properties);
 
 		configObj.flat();
 		save(configObj);
 	}
 
 	@Contract
-	private static MixinConfigObj upgrade(int ver, MixinConfigObj configObj) {
-		if (VERSION != 3) {
+	private static MixinConfigObj upgrade(int ver, MixinConfigObj configObj, Properties properties) {
+		if (VERSION != 4) {
 			throw new RuntimeException("I forgot to update the upgrade method.");
 		}
 		return switch (ver) {
-			case 3 -> configObj;
-			case 2 -> {
-				configObj.safeLegacyRandomSource = true;
+			case 2, 3 -> {
+				if (!properties.containsKey("safeEntityAccess")) {
+					configObj.safeEntityAccess |= MixinConfigObj.getBoolean(properties, "safeClassInstanceMultiMap", false);
+				}
 				yield configObj;
 			}
-			default -> new MixinConfigObj();
+			default -> ver >= VERSION ? configObj : new MixinConfigObj();
 		};
 	}
 
@@ -91,15 +92,16 @@ public class AsyncParticlesMixinConfig {
 	}
 
 	static void save(MixinConfigObj configObj) throws IOException {
-		configObj.version = VERSION;
 		Properties properties = new Properties();
+		configObj.version = VERSION;
+		if (futureProperties != null) {
+			// Preserve unknown options and the schema version if a newer build wrote this file.
+			properties.putAll(futureProperties);
+			configObj.version = Integer.parseInt(futureProperties.getProperty("version"));
+		}
 		configObj.write(properties);
 		try (OutputStream os = Files.newOutputStream(MIXIN_CONFIG_FILE)) {
 			properties.store(os, COMMENTS);
-		}
-		// Don't use methods otherwise throw exception
-		if (CONFIG != null) {
-			CONFIG.safeLegacyRandomSource = configObj.safeLegacyRandomSource;
 		}
 	}
 
@@ -130,10 +132,9 @@ public class AsyncParticlesMixinConfig {
 		}
 
 		int version = 0;
-		boolean safeClassInstanceMultiMap = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
-													MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED;
+		boolean safeEntityAccess = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
+			MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED || IMMERSIVE_PORTALS_LOADED;
 		boolean safeBlockEntityMap = false;
-		boolean safeLegacyRandomSource = true;
 		boolean immersivePortals$MixinEnabled = true;
 		boolean polytone$MixinEnabled = false;
 		boolean particlestorm$MixinEnabled = false;
@@ -151,6 +152,7 @@ public class AsyncParticlesMixinConfig {
 		{
 			particle$noLightCache.add("dev.shadowsoffire.gateways.client.GatewayParticle");
 			particle$noLightCache.add("com.chailotl.particular.particles.FireflyParticle");
+			particle$noLightCache.add("com.leclowndu93150.particular.particles.FireflyParticle");
 			particle$noLightCache.add("com.lowdragmc.photon.client.gameobject.FXObject");
 			particle$noLightCache.add("net.diebuddies.minecraft.weather.WeatherParticle");
 		}
@@ -188,9 +190,8 @@ public class AsyncParticlesMixinConfig {
 
 		private void fold() {
 			assertNotGlobal();
-			safeClassInstanceMultiMap = toSaveConfig.safeClassInstanceMultiMap;
+			safeEntityAccess = toSaveConfig.safeEntityAccess;
 			safeBlockEntityMap = toSaveConfig.safeBlockEntityMap;
-			safeLegacyRandomSource = toSaveConfig.safeLegacyRandomSource;
 			particle$noCulling = toSaveConfig.particle$noCulling;
 			particle$noLightCache = toSaveConfig.particle$noLightCache;
 			particle$lockProvider = toSaveConfig.particle$lockProvider;
@@ -210,11 +211,10 @@ public class AsyncParticlesMixinConfig {
 			} catch (NumberFormatException ignored) {
 			}
 			MixinConfigObj defaultConfig = new MixinConfigObj();
-			safeClassInstanceMultiMap = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
-										MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED ||
-										getBoolean(properties, "safeClassInstanceMultiMap", defaultConfig.safeClassInstanceMultiMap);
+			safeEntityAccess = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
+				MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED  || IMMERSIVE_PORTALS_LOADED ||
+				getBoolean(properties, "safeEntityAccess", defaultConfig.safeEntityAccess);
 			safeBlockEntityMap = getBoolean(properties, "safeBlockEntityMap", defaultConfig.safeBlockEntityMap);
-			safeLegacyRandomSource = getBoolean(properties, "safeLegacyRandomSource", defaultConfig.safeLegacyRandomSource);
 			particle$noCulling = getSet(properties, "particle$noCulling", defaultConfig.particle$noCulling);
 			particle$noLightCache = getSet(properties, "particle$noLightCache", defaultConfig.particle$noLightCache);
 			particle$lockProvider = getSet(properties, "particle$lockProvider", defaultConfig.particle$lockProvider);
@@ -233,9 +233,8 @@ public class AsyncParticlesMixinConfig {
 
 		private void write(Properties properties) {
 			properties.setProperty("version", Integer.toString(version));
-			properties.setProperty("safeClassInstanceMultiMap", Boolean.toString(safeClassInstanceMultiMap));
+			properties.setProperty("safeEntityAccess", Boolean.toString(safeEntityAccess));
 			properties.setProperty("safeBlockEntityMap", Boolean.toString(safeBlockEntityMap));
-			properties.setProperty("safeLegacyRandomSource", Boolean.toString(safeLegacyRandomSource));
 			properties.setProperty("particle$noCulling", String.join(",", particle$noCulling));
 			properties.setProperty("particle$noLightCache", String.join(",", particle$noLightCache));
 			properties.setProperty("particle$lockProvider", String.join(",", particle$lockProvider));
@@ -332,22 +331,13 @@ public class AsyncParticlesMixinConfig {
 			this.replaceRandom = replaceRandom;
 		}
 
-		void setSafeLegacyRandomSource(boolean safeLegacyRandomSource) {
+		boolean isSafeEntityAccess() {
+			return safeEntityAccess;
+		}
+
+		void setSafeEntityAccess(boolean safeEntityAccess) {
 			assertNotGlobal();
-			this.safeLegacyRandomSource = safeLegacyRandomSource;
-		}
-
-		boolean isSafeLegacyRandomSource() {
-			return safeLegacyRandomSource;
-		}
-
-		boolean isSafeClassInstanceMultiMap() {
-			return safeClassInstanceMultiMap;
-		}
-
-		void setSafeClassInstanceMultiMap(boolean safeClassInstanceMultiMap) {
-			assertNotGlobal();
-			this.safeClassInstanceMultiMap = safeClassInstanceMultiMap;
+			this.safeEntityAccess = safeEntityAccess;
 		}
 
 		boolean isSafeBlockEntityMap() {

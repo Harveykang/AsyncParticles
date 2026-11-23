@@ -34,6 +34,10 @@ out vec4 Color_3;
 out ivec2 UV2_3;
 
 void main() {
+#ifdef ASYNCPARTICLES_GL_ON_ES
+    // SFPEW requires a position even with rasterizer discard enabled.
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+#endif
     vec3 pos = mix(OldPosition, Position, PartialTick) + CameraOffset;
     // Match ParticleStorm's quaternion roll with the ordinary renderer's left/up formula.
     float nroll = -mix(OldRotation.z, RotationAndMode.z, PartialTick);

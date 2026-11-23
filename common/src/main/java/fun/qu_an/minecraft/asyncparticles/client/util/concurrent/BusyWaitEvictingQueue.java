@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 public class BusyWaitEvictingQueue<E> extends IterationSafeEvictingQueue<E> {
-	private final ReentrantSpinLock lock = new ReentrantSpinLock();
+	private final SpinLock lock = new ReentrantSpinLock();
 
 	public BusyWaitEvictingQueue(int initialCapacity, int maxCapacity) {
 		super(initialCapacity, maxCapacity);
@@ -27,23 +27,22 @@ public class BusyWaitEvictingQueue<E> extends IterationSafeEvictingQueue<E> {
 	}
 
 	@Override
-	public boolean add(E e) {
-		return lock.wrap(() -> super.add(e));
-	}
-
-	@Override
 	public boolean remove(Object o) {
 		return lock.wrap(() -> super.remove(o));
 	}
 
 	@Override
 	public boolean addAll(@NotNull Collection<? extends E> c) {
-		return lock.wrap(() -> super.addAll(c));
-	}
-
-	@Override
-	public boolean removeAll(@NotNull Collection<?> c) {
-		return lock.wrap(() -> super.removeAll(c));
+		if (c.isEmpty()) {
+			return false;
+		}
+		lock.lock();
+		try {
+			c.forEach(super::offer);
+			return true;
+		} finally {
+			lock.unlock();
+		}
 	}
 
 	@Override
@@ -57,11 +56,6 @@ public class BusyWaitEvictingQueue<E> extends IterationSafeEvictingQueue<E> {
 	}
 
 	@Override
-	public boolean retainAll(@NotNull Collection<?> c) {
-		return lock.wrap(() -> super.retainAll(c));
-	}
-
-	@Override
 	public void clear() {
 		lock.wrap(super::clear);
 	}
@@ -71,13 +65,16 @@ public class BusyWaitEvictingQueue<E> extends IterationSafeEvictingQueue<E> {
 		return lock.wrap(() -> super.offer(e));
 	}
 
-	@Override
-	public E remove() {
-		return lock.wrap(() -> super.remove());
+	public SpinLock.Guard lock() {
+		return lock.sugar();
 	}
 
 	@Override
 	public E poll() {
 		return lock.wrap(super::poll);
+	}
+
+	public E pollNoLock() {
+		return super.poll();
 	}
 }

@@ -24,8 +24,6 @@ public interface ParticleAddon {
 
 	void asyncparticles$setNoCulling();
 
-	boolean asyncparticles$isVisibleOnScreen();
-
 	@SuppressWarnings({"unchecked", "rawtypes"})
 	default <T extends Particle> Class<T> asyncparticles$getRealClass() {
 		return (Class) this.getClass();

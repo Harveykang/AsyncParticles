@@ -4,6 +4,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickerThread;
 import net.minecraft.client.Minecraft;
 
+import java.util.function.BooleanSupplier;
+
 public class ThreadUtil {
 	public static void assertNotParticleThread() {
 		if (isOnParticleThread()) {
@@ -50,5 +52,10 @@ public class ThreadUtil {
 
 	public static void assertOnMainThread() {
 		RenderSystem.assertOnRenderThread();
+	}
+
+	public static BooleanSupplier currentThreadPredicate() {
+		Thread thread = Thread.currentThread();
+		return () -> Thread.currentThread() == thread;
 	}
 }

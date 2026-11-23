@@ -7,6 +7,7 @@ import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.create.CreateUtil;
 import fun.qu_an.minecraft.asyncparticles.client.compat.sable.neoforge.SableCompat;
 import fun.qu_an.minecraft.asyncparticles.client.mixin.compat.neoforge.create.AccessorMatrix3d;
+import fun.qu_an.minecraft.asyncparticles.client.mixin.compat.neoforge.create.AccessorWorldAttached;
 import fun.qu_an.minecraft.asyncparticles.client.util.GameUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
@@ -23,8 +24,10 @@ import java.util.function.Consumer;
 @SuppressWarnings("unused")
 @ApiStatus.Internal
 public class CreateUtilImpl {
+	@SuppressWarnings("unchecked")
 	public static Map<Integer, WeakReference<Entity>> loadedContraptions(Level level) {
-		return (Map) ContraptionHandler.loadedContraptions.get(level);
+		return ((AccessorWorldAttached<Map<Integer, WeakReference<Entity>>>) ContraptionHandler.loadedContraptions)
+			.asyncparticles$getAttached().getOrDefault(level, Collections.emptyMap());
 	}
 
 	public static Collection<WeakReference<Entity>> contraptions(Level level) {

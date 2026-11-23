@@ -1,6 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.util;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import org.lwjgl.system.MemoryStack;

@@ -11,18 +11,6 @@ loom {
     }
 }
 
-repositories {
-    exclusiveContent {
-        forRepository {
-            maven {
-                url = 'https://maven.gegy.dev'
-                metadataSources { artifact() }
-            }
-        }
-        filter { includeGroup 'dev.lambdaurora.lambdynamiclights' }
-    }
-}
-
 dependencies {
     // We depend on Fabric Loader here to use the Fabric @Environment annotations,
     // which get remapped to the correct annotations on each platform.
@@ -40,6 +28,8 @@ dependencies {
     modCompileOnly "maven.modrinth:fzzy-config:0.7.5+1.21"
 
     /* Performance */
+    modCompileOnly 'maven.modrinth:async:PhDCt4Jt' // 0.2.0+alpha-1.21.1 Fabric
+    modCompileOnly 'maven.modrinth:lithium:mc1.21.1-0.15.4-fabric'
     modCompileOnly "maven.modrinth:sodium:mc1.21.1-0.8.13-fabric"
     modCompileOnly "maven.modrinth:sodium-extra:mc1.21.1-0.9.4+fabric"
     modCompileOnly 'maven.modrinth:iris:1.8.14-beta.1+1.21.1-fabric'

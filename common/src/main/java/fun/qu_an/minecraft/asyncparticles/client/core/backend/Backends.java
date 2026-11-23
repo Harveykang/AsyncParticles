@@ -1,6 +1,9 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.backend;
 
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormShader;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleTransformFeedbackShader;
 import fun.qu_an.minecraft.asyncparticles.client.util.MemStackUtil;
 import net.vulkanmod.vulkan.Vulkan;
 import org.lwjgl.opengl.GL;
@@ -116,6 +119,12 @@ public class Backends {
 	}
 
 	public static void init() {
+		if (isGl()) {
+			ParticleTransformFeedbackShader.init();
+			if (ParticleStormEarlyCompat.AVAILABLE) {
+				ParticleStormShader.init();
+			}
+		}
 	}
 
 	public static boolean supportsGpuAcceleration() {

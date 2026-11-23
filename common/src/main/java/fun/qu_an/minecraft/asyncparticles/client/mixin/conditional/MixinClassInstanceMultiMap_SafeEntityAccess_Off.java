@@ -2,8 +2,7 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
-import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.EntityStorageHelper;
 import net.minecraft.util.ClassInstanceMultiMap;
 import org.spongepowered.asm.mixin.*;
 
@@ -13,31 +12,28 @@ import java.util.Iterator;
 import java.util.List;
 
 @Mixin(value = ClassInstanceMultiMap.class)
-public class MixinClassInstanceMultiMap_SafeClassInstanceMultiMap_Off {
+public class MixinClassInstanceMultiMap_SafeEntityAccess_Off {
 	@WrapMethod(method = "getAllInstances")
 	public List<?> onGetAllInstances(Operation<List<?>> original) {
-		if (!ThreadUtil.isOnParticleThread()) {
+		if (!EntityStorageHelper.isReadBlocked()) {
 			return original.call();
 		}
-		Diagnostic.illegalEntityStorageAccess();
 		return Collections.emptyList();
 	}
 
 	@WrapMethod(method = "iterator")
 	public Iterator<?> onIterator(Operation<Iterator<?>> original) {
-		if (!ThreadUtil.isOnParticleThread()) {
+		if (!EntityStorageHelper.isReadBlocked()) {
 			return original.call();
 		}
-		Diagnostic.illegalEntityStorageAccess();
 		return Collections.emptyIterator();
 	}
 
 	@WrapMethod(method = "find")
 	public Collection<?> onFind(Class<?> class_, Operation<Collection<?>> original) {
-		if (!ThreadUtil.isOnParticleThread()) {
+		if (!EntityStorageHelper.isReadBlocked()) {
 			return original.call(class_);
 		}
-		Diagnostic.illegalEntityStorageAccess();
 		return Collections.emptyList();
 	}
 }

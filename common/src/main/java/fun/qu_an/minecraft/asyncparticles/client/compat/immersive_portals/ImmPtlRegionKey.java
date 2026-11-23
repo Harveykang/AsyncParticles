@@ -7,8 +7,8 @@ import net.minecraft.client.particle.ParticleRenderType;
 public record ImmPtlRegionKey(
 	ParticleRenderType layer,
 	ClientLevel level,
-	long x,
-	long y,
-	long z
+	int x,
+	int y,
+	int z
 ) implements IParticleBatchKey {
 }

@@ -1,5 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.config;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormDiagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 
 import java.util.List;
@@ -85,7 +86,7 @@ public class ConfigHelper {
 	}
 
 	public static boolean isGpuParticles() {
-		return rendering$gpuAcceleration;
+		return rendering$gpuAcceleration && !Diagnostic.isTemporaryDisableGpuParticles();
 	}
 
 	public static boolean isParallelQueueRemoval() {
@@ -96,8 +97,16 @@ public class ConfigHelper {
 		return particle$parallelQueueEviction;
 	}
 
+	public static boolean isSafeLegacyRandomSource() {
+		return particle$safeLegacyRandomSource;
+	}
+
 	public static boolean isAppendNewParticlesToRenderer() {
 		return rendering$appendNewParticlesToRenderer;
+	}
+
+	public static boolean isShrinkGpuParticleBuffers() {
+		return rendering$shrinkGpuParticleBuffers;
 	}
 
 	public static boolean isGpuOnlyAsyncParticleTick() {
@@ -149,7 +158,7 @@ public class ConfigHelper {
 	}
 
 	public static boolean isParticleStormGpuRendering() {
-		return isGpuParticles() && particleStorm$gpuRendering;
+		return particleStorm$gpuRendering && isGpuParticles() && !ParticleStormDiagnostic.isTemporaryDisableGpuParticles();
 	}
 
 	public static boolean isOpalLightFixGpuCompat() {

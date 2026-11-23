@@ -128,9 +128,8 @@ public class CompatibilityTryItButton extends Button {
 	}
 
 	private static boolean isMatch(MixinConfigObj o, MixinConfigObj mixinConfigObj) {
-		return o.safeClassInstanceMultiMap == mixinConfigObj.safeClassInstanceMultiMap
-			&& o.safeBlockEntityMap == mixinConfigObj.safeBlockEntityMap
-			&& o.safeLegacyRandomSource == mixinConfigObj.safeLegacyRandomSource;
+		return o.safeEntityAccess == mixinConfigObj.safeEntityAccess
+			&& o.safeBlockEntityMap == mixinConfigObj.safeBlockEntityMap;
 	}
 
 	private static boolean isMatch(ConfigObj o, ConfigObj configObj) {
@@ -151,6 +150,7 @@ public class CompatibilityTryItButton extends Button {
 //					particleLimit == particle.particleLimit &&
 			o.parallelQueueRemoval == particle.parallelQueueRemoval
 				&& o.parallelQueueEviction == particle.parallelQueueEviction
+				&& o.safeLegacyRandomSource == particle.safeLegacyRandomSource
 				&& o.particleLightCache == particle.particleLightCache
 				&& o.cullUnderwaterParticleType == particle.cullUnderwaterParticleType
 				&& o.cleanupStrategy == particle.cleanupStrategy;
@@ -172,6 +172,7 @@ public class CompatibilityTryItButton extends Button {
 	private static boolean isMatch(ConfigObj.Rendering o, ConfigObj.Rendering rendering) {
 		return o.gpuAcceleration == rendering.gpuAcceleration
 			&& o.appendNewParticlesToRenderer == rendering.appendNewParticlesToRenderer
+			&& o.shrinkGpuParticleBuffers == rendering.shrinkGpuParticleBuffers
 			&& o.computeExecutionStage == rendering.computeExecutionStage
 			&& o.tickRendererOnMainThread == rendering.tickRendererOnMainThread
 			&& o.cullWeathers == rendering.cullWeathers
@@ -276,7 +277,7 @@ public class CompatibilityTryItButton extends Button {
 			Pair<ConfigObj, MixinConfigObj> getConfig(ConfigObj modified, MixinConfigObj mixinModified) {
 				ConfigObj config = AsyncParticlesConfig.getDefaultConfigExceptCollections();
 				MixinConfigObj mixinConfig = AsyncParticlesMixinConfig.getDefaultConfigExceptCollections();
-				mixinConfig.setSafeClassInstanceMultiMap(true);
+				mixinConfig.setSafeEntityAccess(true);
 				mixinConfig.setSafeBlockEntityMap(true);
 				preserve(modified, mixinModified, config, mixinConfig);
 				return Pair.of(config, mixinConfig);
@@ -291,7 +292,7 @@ public class CompatibilityTryItButton extends Button {
 				config.tick.animationTickMode = false;
 				config.tick.deferredTextureTick = false;
 				config.tick.tickWeatherAsync = false;
-				mixinConfig.setSafeClassInstanceMultiMap(true);
+				mixinConfig.setSafeEntityAccess(true);
 				mixinConfig.setSafeBlockEntityMap(true);
 				preserve(modified, mixinModified, config, mixinConfig);
 				return Pair.of(config, mixinConfig);

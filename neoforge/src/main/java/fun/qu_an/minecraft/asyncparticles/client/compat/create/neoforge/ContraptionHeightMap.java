@@ -2,23 +2,10 @@ package fun.qu_an.minecraft.asyncparticles.client.compat.create.neoforge;
 
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.HeightMap;
 import it.unimi.dsi.fastutil.longs.Long2ByteMap;
-import it.unimi.dsi.fastutil.longs.Long2ByteMaps;
-import it.unimi.dsi.fastutil.longs.Long2ByteOpenCustomHashMap;
-import it.unimi.dsi.fastutil.longs.LongHash;
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 
 public class ContraptionHeightMap extends HeightMap {
 	public static final byte DEFAULT_MOVING = -1;
-	private static final LongHash.Strategy HASH_STRATEGY = new LongHash.Strategy() {
-		@Override
-		public int hashCode(long e) {
-			return getZ(e) * 31 + getX(e);
-		}
-
-		@Override
-		public boolean equals(long a, long b) {
-			return a == b;
-		}
-	};
 	private Long2ByteMap movingMap, pendingMovingMap;
 	private final byte defaultMoving;
 
@@ -32,7 +19,7 @@ public class ContraptionHeightMap extends HeightMap {
 		this.movingMap = newMovingMap(defaultMoving);
 		this.pendingMovingMap = newMovingMap(defaultMoving);
 		HeightMap.State state = super.state;
-		super.state = new State(state, Long2ByteMaps.EMPTY_MAP);
+		super.state = new State(state, movingMap);
 	}
 
 	public ContraptionHeightMap(float defaultHeight, byte defaultMoving) {
@@ -41,13 +28,19 @@ public class ContraptionHeightMap extends HeightMap {
 		this.movingMap = newMovingMap(defaultMoving);
 		this.pendingMovingMap = newMovingMap(defaultMoving);
 		HeightMap.State state = super.state;
-		super.state = new State(state, Long2ByteMaps.EMPTY_MAP);
+		super.state = new State(state, movingMap);
 	}
 
 	private static Long2ByteMap newMovingMap(byte defaultMoving) {
-		Long2ByteMap map = new Long2ByteOpenCustomHashMap(HASH_STRATEGY);
+		Long2ByteMap map = new Long2ByteOpenHashMap();
 		map.defaultReturnValue(defaultMoving);
 		return map;
+	}
+
+	@Override
+	public void beginUpdate(int centerX, int centerZ, int range) {
+		super.beginUpdate(centerX, centerZ, range);
+		pendingMovingMap.clear();
 	}
 
 	@Override
@@ -55,7 +48,6 @@ public class ContraptionHeightMap extends HeightMap {
 		super.swapMaps();
 		Long2ByteMap oldMap = movingMap;
 		movingMap = pendingMovingMap;
-		oldMap.clear();
 		pendingMovingMap = oldMap;
 	}
 

@@ -351,6 +351,9 @@ public class CollideUtilImpl {
 		Vec3 hit = null;
 		for (Iterator<Entity> it = CreateUtil.forEachContraption(level); it.hasNext(); ) {
 			AbstractContraptionEntity entity = (AbstractContraptionEntity) it.next();
+			if (entity.getContraption() == null) {
+				continue;
+			}
 			BlockHitResult hitResult1 = ContraptionHandlerClient.rayTraceContraption(start, end, entity);
 			if (hitResult1 != null && hitResult1.getType() != HitResult.Type.MISS) {
 				Vec3 hit1 = CreateUtilImpl.toWorldHitPos(entity, hitResult1.getLocation());
@@ -376,6 +379,9 @@ public class CollideUtilImpl {
 		AbstractContraptionEntity entity = null;
 		for (Iterator<Entity> it = CreateUtil.forEachContraption(level); it.hasNext(); ) {
 			AbstractContraptionEntity entity1 = (AbstractContraptionEntity) it.next();
+			if (entity1.getContraption() == null) {
+				continue;
+			}
 			AABB bb0;
 			AABB entity1Bb = entity1 instanceof CarriageContraptionEntity
 				? (bb0 = CreateUtilImpl.getBoundingBox(entity1)).inflate(0, max(max(bb0.getXsize(), bb0.getZsize()) - bb0.getYsize() * 0.3, 0), 0)

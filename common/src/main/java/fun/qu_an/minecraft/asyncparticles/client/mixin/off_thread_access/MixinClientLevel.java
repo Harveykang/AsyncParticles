@@ -1,6 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.off_thread_access;
 
-import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.IterationSafeArrayList;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.AsyncReadArrayList;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.RealThreadLocalRandomSource;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -65,9 +66,9 @@ public abstract class MixinClientLevel extends Level {
 
 	@Inject(method = "<init>", at = @At("RETURN"))
 	private void onInit(CallbackInfo ci) {
-		players = new IterationSafeArrayList<>();
-		if (this.random.getClass() != SingleThreadedRandomSource.class) {
-			this.random = new SingleThreadedRandomSource(RandomSupport.generateUniqueSeed());
+		players = new AsyncReadArrayList<>(players, true, ThreadUtil::isOnMainThread);
+		if (this.random.getClass() != RealThreadLocalRandomSource.class) {
+			this.random = new RealThreadLocalRandomSource(ThreadUtil::isOnMainThread);
 		}
 	}
 }

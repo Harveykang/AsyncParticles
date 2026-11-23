@@ -13,7 +13,7 @@ public abstract class MixinPolytone {
 	@Inject(method = "onTagsReceived", at = @At("HEAD"))
 	private static void joinBeforeTagsReload(CallbackInfo ci) {
 		if (LevelBundle.isLevelAvailable()) {
-			AsyncTickBehavior.getInstance().reset();
+			AsyncTickBehavior.getInstance().awaitParticleTasks();
 		}
 	}
 }

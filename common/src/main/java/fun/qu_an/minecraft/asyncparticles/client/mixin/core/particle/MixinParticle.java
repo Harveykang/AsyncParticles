@@ -18,8 +18,6 @@ public abstract class MixinParticle implements ParticleAddon, GpuParticleAddon, 
 	private static final int RENDER_FLAG_SYNC = 1;
 	@Unique
 	private static final int RENDER_FLAG_ENABLE_CULL = 2;
-	@Unique
-	private static final int RENDER_FLAG_SHOULD_CULL = 4;
 
 	@Shadow
 	public abstract void remove();
@@ -89,9 +87,5 @@ public abstract class MixinParticle implements ParticleAddon, GpuParticleAddon, 
 
 	public void asyncparticles$setNoCulling() {
 		asyncparticles$renderFlag &= ~RENDER_FLAG_ENABLE_CULL;
-	}
-
-	public boolean asyncparticles$isVisibleOnScreen() {
-		return (asyncparticles$renderFlag & RENDER_FLAG_SHOULD_CULL) != 0;
 	}
 }

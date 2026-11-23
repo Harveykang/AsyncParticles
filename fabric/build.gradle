@@ -47,10 +47,7 @@ dependencies {
     modCompileOnly 'maven.modrinth:modmenu:11.0.3'
     modLocalRuntime 'maven.modrinth:modmenu:11.0.3'
     modLocalRuntime 'maven.modrinth:architectury-api:13.0.8+fabric'
-    modCompileOnly("me.shedaniel.cloth:cloth-config-fabric:15.0.140") {
-        exclude(group: "net.fabricmc.fabric-api")
-    }
-    modLocalRuntime("me.shedaniel.cloth:cloth-config-fabric:15.0.140") {
+    modImplementation("me.shedaniel.cloth:cloth-config-fabric:15.0.140") {
         exclude(group: "net.fabricmc.fabric-api")
     }
     modLocalRuntime("io.wispforest:owo-lib:0.12.15+1.21") {
@@ -71,6 +68,7 @@ dependencies {
 //    return
 
     /* Performance */
+    modCompileOnly 'maven.modrinth:lithium:mc1.21.1-0.15.4-fabric'
 //    modLocalRuntime "maven.modrinth:sodium:mc1.21.1-0.8.12-alpha.3-fabric"
     if (rootProject.enable_vulkan == 'false') {
         modLocalRuntime "maven.modrinth:sodium:mc1.21.1-0.6.13-fabric"
@@ -171,6 +169,9 @@ dependencies {
 
     /* Opal Light */
     modCompileOnly('org.mesdag:OpalLight-neoforge-1.21.1:1.2.3.3') { transitive = false }
+
+    /* Sable */
+    modApi "dev.ryanhcode.sable:sable-common-$minecraft_version:2.0.6"
 }
 
 processResources {

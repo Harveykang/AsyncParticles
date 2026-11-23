@@ -37,8 +37,10 @@ public interface IParticleRenderer extends Closeable {
 	/**
 	 * Called per tick.
 	 * Called on main thread.
+	 *
+	 * @return Required capacity (the max of the published tick and append counts).
 	 */
-	void flushBufferAndSwap(Vec3 prevGpuCamPos);
+	int flushBufferAndSwap(Vec3 prevGpuCamPos);
 
 	/**
 	 * Called per tick.
@@ -79,10 +81,19 @@ public interface IParticleRenderer extends Closeable {
 
 	void resize(int particleLimit);
 
+	/**
+	 * @param preserveRendering When false, the renderer may discard the published frame. Preserve any in-progress tick data.
+	 */
+	default void resize(int capacity, boolean preserveRendering) {
+		resize(capacity);
+	}
+
 	Collection<ParticleRenderType> getComputeLayers();
 
 	void reset();
 
 	@Override
 	void close();
+
+	int pendingAppendCount();
 }

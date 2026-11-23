@@ -6,6 +6,7 @@ import fun.qu_an.minecraft.asyncparticles.client.compat.cloth_config.AbstractLis
 import fun.qu_an.minecraft.asyncparticles.client.compat.cloth_config.ButtonListEntry;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormDiagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.CompatibilityTryItButton.CompatibilityTryIt;
@@ -57,7 +58,7 @@ class ClothConfigMenus {
 		buildTickCategory(builder, entryBuilder, revertButtonEntryBuilder, bundle);
 		buildRenderingCategory(builder, entryBuilder, bundle);
 		buildIntegrationCategory(builder, entryBuilder, revertButtonEntryBuilder, bundle, mixinBundle);
-		buildMixinCategory(builder, entryBuilder, revertButtonEntryBuilder, mixinBundle);
+		buildMixinCategory(builder, entryBuilder, revertButtonEntryBuilder, bundle, mixinBundle);
 		buildMobileCategory(builder, entryBuilder, bundle);
 		buildDevCategory(builder, entryBuilder);
 
@@ -198,9 +199,11 @@ class ClothConfigMenus {
 				.setRequirement(() -> !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED && !PARTICLE_STORM_LOADED)
 				.build(), originalConfig.tick.animationTickMode))
 			.addEntry(modifyOriginal(entryBuilder
-				.startEnumSelector(Component.translatable("config.asyncparticles.tick.particleAsyncMode"),
-					ParticleAsyncMode.class, displayConfig.tick.particleAsyncMode)
-				.setEnumNameProvider(value -> ((TranslatableEnum) value).getComponent())
+				.startSelector(Component.translatable("config.asyncparticles.tick.particleAsyncMode"),
+					POLYTONE_LOADED ? new ParticleAsyncMode[]{ParticleAsyncMode.SEQUENTIAL, ParticleAsyncMode.DISABLE}
+						: new ParticleAsyncMode[]{ParticleAsyncMode.SEQUENTIAL, ParticleAsyncMode.SPLIT, ParticleAsyncMode.DISABLE},
+					displayConfig.tick.particleAsyncMode)
+				.setNameProvider(ParticleAsyncMode::getComponent)
 				.setDefaultValue(defaultConfig.tick.particleAsyncMode)
 				.setTooltip(Component.translatable("config.asyncparticles.tick.particleAsyncMode.tooltip"))
 				.setSaveConsumer(newValue -> displayConfig.tick.particleAsyncMode = newValue)
@@ -304,7 +307,12 @@ class ClothConfigMenus {
 				.setDefaultValue(defaultConfig.rendering.gpuAcceleration)
 				.setTooltipSupplier(() -> {
 					if (Backends.supportsGpuAcceleration()) {
-						return Optional.of(new MutableComponent[]{Component.translatable("config.asyncparticles.rendering.gpuAcceleration.tooltip")});
+						MutableComponent component = Component.translatable("config.asyncparticles.rendering.gpuAcceleration.tooltip");
+						if (Diagnostic.isTemporaryDisableGpuParticles()) {
+							return Optional.of(new MutableComponent[]{component.withStyle(ChatFormatting.STRIKETHROUGH),
+								Component.literal(Diagnostic.getReasonsForDisablingGpuParticles()).withStyle(ChatFormatting.YELLOW)});
+						}
+						return Optional.of(new MutableComponent[]{component});
 					} else {
 						return Optional.of(new MutableComponent[]{
 							Component.translatable("config.asyncparticles.rendering.gpuAcceleration.tooltip")
@@ -324,6 +332,13 @@ class ClothConfigMenus {
 				.setSaveConsumer(newValue -> displayConfig.rendering.appendNewParticlesToRenderer = newValue)
 				.build(), originalConfig.rendering.appendNewParticlesToRenderer))
 			.addEntry(modifyOriginal(entryBuilder
+				.startBooleanToggle(Component.translatable("config.asyncparticles.rendering.shrinkGpuParticleBuffers"),
+					displayConfig.rendering.shrinkGpuParticleBuffers)
+				.setDefaultValue(defaultConfig.rendering.shrinkGpuParticleBuffers)
+				.setTooltip(Component.translatable("config.asyncparticles.rendering.shrinkGpuParticleBuffers.tooltip"))
+				.setSaveConsumer(newValue -> displayConfig.rendering.shrinkGpuParticleBuffers = newValue)
+				.build(), originalConfig.rendering.shrinkGpuParticleBuffers))
+			.addEntry(modifyOriginal(entryBuilder
 				.startSelector(Component.translatable("config.asyncparticles.rendering.particleCulling"),
 					ParticleCullingMode.values(), displayConfig.rendering.particleCulling)
 				.setNameProvider(ParticleCullingMode::getComponent)
@@ -341,14 +356,18 @@ class ClothConfigMenus {
 						return limitedTooltip(
 							Component.translatable("config.asyncparticles.rendering.computeExecutionStage.tooltip"),
 							"Immersive Portals");
+					} else if (Backends.backend != Backend.OPENGL_ON_ES) {
+						return Optional.of(new MutableComponent[]{Component.translatable("config.asyncparticles.rendering.computeExecutionStage.tooltip")});
 					} else {
 						return Optional.of(new MutableComponent[]{
 							Component.translatable("config.asyncparticles.rendering.computeExecutionStage.tooltip")
-						});
+								.withStyle(ChatFormatting.STRIKETHROUGH),
+							Component.translatable("config.asyncparticles.incompatibility.backend", "OpenGL on ES")
+								.withStyle(ChatFormatting.YELLOW)});
 					}
 				})
 				.setSaveConsumer(newValue -> displayConfig.rendering.computeExecutionStage = newValue)
-				.setRequirement(() -> !ImmPtlEarlyCompat.AVAILABLE)
+				.setRequirement(() -> !ImmPtlEarlyCompat.AVAILABLE && Backends.backend != Backend.OPENGL_ON_ES)
 				.build(), originalConfig.rendering.computeExecutionStage))
 			.addEntry(modifyOriginal(entryBuilder
 				.startBooleanToggle(Component.translatable("config.asyncparticles.rendering.tickRendererOnMainThread"),
@@ -443,6 +462,7 @@ class ClothConfigMenus {
 				Component.translatable("config.asyncparticles.mixin.create.contraptionsNoParticleCollision.tooltip"),
 				Component.translatable("config.asyncparticles.tooltip.list-how-to-reset"))
 			.requireRestart()
+			.setRequirement(() -> ModListHelper.CREATE_LOADED)
 			.build()), originalMixinConfig.getContraptionNoParticleCollision()));
 
 		@SuppressWarnings("rawtypes")
@@ -484,20 +504,18 @@ class ClothConfigMenus {
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.polytone.mixin"),
 				displayMixinConfig.isPolytoneMixinEnabled())
 			.setDefaultValue(defaultMixinConfig.isPolytoneMixinEnabled())
-			.setTooltip(Component.translatable("text.cloth-config.restart_required")
-					.withStyle(ChatFormatting.DARK_RED),
-				Component.translatable("config.asyncparticles.mod-compat.polytone.mixin.tooltip"))
+			.setTooltip(compatMixinTooltip("polytone", "Polytone", PolytoneEarlyCompat.isSupportedVersion()))
 			.setSaveConsumer(displayMixinConfig::setPolytoneMixinEnabled)
-			.setRequirement(() -> PolytoneEarlyCompat.isSupportedVersion())
 			.requireRestart()
 			.build(), originalMixinConfig.isPolytoneMixinEnabled());
+		polytoneMixin.setRequirement(() -> PolytoneEarlyCompat.isSupportedVersion() || polytoneMixin.getValue());
 		AbstractConfigListEntry<Boolean> polytoneAsyncTick = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.polytone.asyncTick"),
 				displayConfig.polytone.asyncTick)
 			.setDefaultValue(defaultConfig.polytone.asyncTick)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.polytone.asyncTick.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.polytone.asyncTick = newValue)
-			.setRequirement(() -> polytoneMixin.getValue())
+			.setRequirement(() -> PolytoneEarlyCompat.isSupportedVersion() && polytoneMixin.getValue())
 			.build(), originalConfig.polytone.asyncTick);
 		AbstractConfigListEntry<Boolean> polytoneGpuRendering = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.polytone.gpuRendering"),
@@ -505,7 +523,7 @@ class ClothConfigMenus {
 			.setDefaultValue(defaultConfig.polytone.gpuRendering)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.polytone.gpuRendering.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.polytone.gpuRendering = newValue)
-			.setRequirement(() -> polytoneMixin.getValue() && polytoneAsyncTick.getValue()
+			.setRequirement(() -> PolytoneEarlyCompat.isSupportedVersion() && polytoneMixin.getValue() && polytoneAsyncTick.getValue()
 				&& Backends.supportsGpuAcceleration())
 			.build(), originalConfig.polytone.gpuRendering);
 		AbstractConfigListEntry<Boolean> polytoneGpuOnlyAsyncTick = modifyOriginal(entryBuilder
@@ -514,8 +532,8 @@ class ClothConfigMenus {
 			.setDefaultValue(defaultConfig.polytone.gpuOnlyAsyncTick)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.polytone.gpuOnlyAsyncTick.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.polytone.gpuOnlyAsyncTick = newValue)
-			.setRequirement(() -> polytoneMixin.getValue()
-				&& polytoneAsyncTick.getValue() && polytoneGpuRendering.getValue())
+			.setRequirement(() -> PolytoneEarlyCompat.isSupportedVersion() && polytoneMixin.getValue()
+				&& polytoneAsyncTick.getValue() && polytoneGpuRendering.getValue() && Backends.supportsGpuAcceleration())
 			.build(), originalConfig.polytone.gpuOnlyAsyncTick);
 		polytoneEntries.add(polytoneMixin);
 		polytoneEntries.add(polytoneAsyncTick);
@@ -528,20 +546,25 @@ class ClothConfigMenus {
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.particlestorm.mixin"),
 				displayMixinConfig.isParticleStormMixinEnabled())
 			.setDefaultValue(defaultMixinConfig.isParticleStormMixinEnabled())
-			.setTooltip(Component.translatable("text.cloth-config.restart_required")
-					.withStyle(ChatFormatting.DARK_RED),
-				Component.translatable("config.asyncparticles.mod-compat.particlestorm.mixin.tooltip"))
+			.setTooltip(compatMixinTooltip("particlestorm", "ParticleStorm", ParticleStormEarlyCompat.isSupportedVersion()))
 			.setSaveConsumer(displayMixinConfig::setParticleStormMixinEnabled)
-			.setRequirement(() -> ParticleStormEarlyCompat.isSupportedVersion())
 			.requireRestart()
 			.build(), originalMixinConfig.isParticleStormMixinEnabled());
+		particleStormMixin.setRequirement(() -> ParticleStormEarlyCompat.isSupportedVersion() || particleStormMixin.getValue());
 		AbstractConfigListEntry<Boolean> particleStormGpuRendering = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.particlestorm.gpuRendering"),
 				displayConfig.particleStorm.gpuRendering)
 			.setDefaultValue(defaultConfig.particleStorm.gpuRendering)
-			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.particlestorm.gpuRendering.tooltip"))
+			.setTooltipSupplier(() -> {
+				MutableComponent component = Component.translatable("config.asyncparticles.mod-compat.particlestorm.gpuRendering.tooltip");
+				if (ParticleStormEarlyCompat.AVAILABLE && ParticleStormDiagnostic.isTemporaryDisableGpuParticles()) {
+					return Optional.of(new MutableComponent[]{component.withStyle(ChatFormatting.STRIKETHROUGH),
+						Component.literal(ParticleStormDiagnostic.getReasonOfDisableGpuParticles()).withStyle(ChatFormatting.YELLOW)});
+				}
+				return Optional.of(new MutableComponent[]{component});
+			})
 			.setSaveConsumer(newValue -> displayConfig.particleStorm.gpuRendering = newValue)
-			.setRequirement(() -> particleStormMixin.getValue() && Backends.supportsGpuAcceleration())
+			.setRequirement(() -> ParticleStormEarlyCompat.isSupportedVersion() && particleStormMixin.getValue() && Backends.supportsGpuAcceleration())
 			.build(), originalConfig.particleStorm.gpuRendering);
 		particleStormEntries.add(particleStormMixin);
 		particleStormEntries.add(particleStormGpuRendering);
@@ -552,20 +575,18 @@ class ClothConfigMenus {
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.opallight.mixin"),
 				displayMixinConfig.isOpalLightMixinEnabled())
 			.setDefaultValue(defaultMixinConfig.isOpalLightMixinEnabled())
-			.setTooltip(Component.translatable("text.cloth-config.restart_required")
-					.withStyle(ChatFormatting.DARK_RED),
-				Component.translatable("config.asyncparticles.mod-compat.opallight.mixin.tooltip"))
+			.setTooltip(compatMixinTooltip("opallight", "OpalLight", OpalLightEarlyCompat.isSupportedVersion()))
 			.setSaveConsumer(displayMixinConfig::setOpalLightMixinEnabled)
-			.setRequirement(() -> OpalLightEarlyCompat.isSupportedVersion())
 			.requireRestart()
 			.build(), originalMixinConfig.isOpalLightMixinEnabled());
+		opalLightMixin.setRequirement(() -> OpalLightEarlyCompat.isSupportedVersion() || opalLightMixin.getValue());
 		AbstractConfigListEntry<Boolean> opalLightGpuRenderingCompatibility = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.opallight.gpuRenderingCompatibility"),
 				displayConfig.opalLight.gpuRenderingCompatibility)
 			.setDefaultValue(defaultConfig.opalLight.gpuRenderingCompatibility)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.opallight.gpuRenderingCompatibility.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.opalLight.gpuRenderingCompatibility = newValue)
-			.setRequirement(() -> opalLightMixin.getValue() && Backends.supportsGpuAcceleration())
+			.setRequirement(() -> OpalLightEarlyCompat.isSupportedVersion() && opalLightMixin.getValue() && Backends.supportsGpuAcceleration())
 			.build(), originalConfig.opalLight.gpuRenderingCompatibility);
 		AbstractConfigListEntry<Boolean> opalLightDestructionColorPrediction = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.opallight.destructionColorPrediction"),
@@ -573,7 +594,7 @@ class ClothConfigMenus {
 			.setDefaultValue(defaultConfig.opalLight.destructionColorPrediction)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.opallight.destructionColorPrediction.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.opalLight.destructionColorPrediction = newValue)
-			.setRequirement(() -> opalLightMixin.getValue() && opalLightGpuRenderingCompatibility.getValue()
+			.setRequirement(() -> OpalLightEarlyCompat.isSupportedVersion() && opalLightMixin.getValue() && opalLightGpuRenderingCompatibility.getValue()
 				&& Backends.supportsGpuAcceleration())
 			.build(), originalConfig.opalLight.destructionColorPrediction);
 		opalLightEntries.add(opalLightMixin);
@@ -631,7 +652,10 @@ class ClothConfigMenus {
 		}
 	}
 
-	private static void buildMixinCategory(ConfigBuilder builder, ConfigEntryBuilder entryBuilder, ConfigEntryBuilder revertButtonEntryBuilder, MixinConfigBundle mixinBundle) {
+	private static void buildMixinCategory(ConfigBuilder builder, ConfigEntryBuilder entryBuilder, ConfigEntryBuilder revertButtonEntryBuilder, ConfigBundle bundle, MixinConfigBundle mixinBundle) {
+		AsyncParticlesConfig.ConfigObj displayConfig = bundle.displayConfig();
+		AsyncParticlesConfig.ConfigObj defaultConfig = bundle.defaultConfig();
+		AsyncParticlesConfig.ConfigObj originalConfig = bundle.originalConfig();
 		AsyncParticlesMixinConfig.MixinConfigObj displayMixinConfig = mixinBundle.displayConfig();
 		AsyncParticlesMixinConfig.MixinConfigObj defaultMixinConfig = mixinBundle.defaultConfig();
 		AsyncParticlesMixinConfig.MixinConfigObj originalMixinConfig = mixinBundle.originalConfig();
@@ -639,10 +663,10 @@ class ClothConfigMenus {
 		ConfigCategory mixinCategory = builder.getOrCreateCategory(Component.translatable("config.asyncparticles.category.mixin"));
 
 		mixinCategory.addEntry(modifyOriginal(entryBuilder
-			.startBooleanToggle(Component.translatable("config.asyncparticles.mixin.safeClassInstanceMultiMap"),
-				displayMixinConfig.isSafeClassInstanceMultiMap())
-			.setDefaultValue(defaultMixinConfig.isSafeClassInstanceMultiMap())
-			.setSaveConsumer(displayMixinConfig::setSafeClassInstanceMultiMap)
+			.startBooleanToggle(Component.translatable("config.asyncparticles.mixin.safeEntityAccess"),
+				displayMixinConfig.isSafeEntityAccess())
+			.setDefaultValue(defaultMixinConfig.isSafeEntityAccess())
+			.setSaveConsumer(displayMixinConfig::setSafeEntityAccess)
 			.setTooltipSupplier(() -> {
 				if ((IRONS_SPELLBOOKS_LOADED &&
 					IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
@@ -651,7 +675,7 @@ class ClothConfigMenus {
 					IMMERSIVE_PORTALS_LOADED ||
 					SUBTLE_EFFECTS_LOADED) {
 					return limitedTooltip(
-						Component.translatable("config.asyncparticles.mixin.safeClassInstanceMultiMap.tooltip"),
+						Component.translatable("config.asyncparticles.mixin.safeEntityAccess.tooltip"),
 						IRONS_SPELLBOOKS_LOADED ? "Irons Spellbooks" : null,
 						MAKE_BUBBLES_POP_LOADED ? "Make Bubbles Pop" : null,
 						COSYCRITTERS_LOADED ? "CosyCritters" : null,
@@ -662,7 +686,7 @@ class ClothConfigMenus {
 					return Optional.of(new Component[]{
 						Component.translatable("text.cloth-config.restart_required")
 							.withStyle(ChatFormatting.DARK_RED),
-						Component.translatable("config.asyncparticles.mixin.safeClassInstanceMultiMap.tooltip")
+						Component.translatable("config.asyncparticles.mixin.safeEntityAccess.tooltip")
 					});
 				}
 			})
@@ -673,7 +697,7 @@ class ClothConfigMenus {
 				!COSYCRITTERS_LOADED &&
 				!IMMERSIVE_PORTALS_LOADED &&
 				!SUBTLE_EFFECTS_LOADED)
-			.build(), originalMixinConfig.isSafeClassInstanceMultiMap()));
+			.build(), originalMixinConfig.isSafeEntityAccess()));
 		mixinCategory.addEntry(modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mixin.safeBlockEntityMap"),
 				displayMixinConfig.isSafeBlockEntityMap())
@@ -760,12 +784,11 @@ class ClothConfigMenus {
 			.build()), originalMixinConfig.getReplaceRandom()));
 		mixinCategory.addEntry(modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mixin.particle.safeLegacyRandomSource"),
-				displayMixinConfig.isSafeLegacyRandomSource())
-			.setDefaultValue(defaultMixinConfig.isSafeLegacyRandomSource())
-			.setSaveConsumer(displayMixinConfig::setSafeLegacyRandomSource)
+				displayConfig.particle.safeLegacyRandomSource)
+			.setDefaultValue(defaultConfig.particle.safeLegacyRandomSource)
+			.setSaveConsumer(newValue -> displayConfig.particle.safeLegacyRandomSource = newValue)
 			.setTooltip(Component.translatable("config.asyncparticles.mixin.particle.safeLegacyRandomSource.tooltip"))
-//			.requireRestart()
-			.build(), originalMixinConfig.isSafeLegacyRandomSource()));
+			.build(), originalConfig.particle.safeLegacyRandomSource));
 	}
 
 	private static void buildDevCategory(ConfigBuilder builder, ConfigEntryBuilder entryBuilder) {
@@ -812,6 +835,17 @@ class ClothConfigMenus {
 	static <T> AbstractConfigListEntry<T> modifyOriginal(@NotNull AbstractConfigListEntry<T> entry, T original) {
 		((AbstractConfigEntryAddon<T>) entry).asyncparticles$setOriginal(original);
 		return entry;
+	}
+
+	private static Component[] compatMixinTooltip(String modId, String modName, boolean supported) {
+		MutableComponent description = Component.translatable("config.asyncparticles.mod-compat." + modId + ".mixin.tooltip");
+		if (supported) {
+			return new Component[]{Component.translatable("text.cloth-config.restart_required").withStyle(ChatFormatting.DARK_RED), description};
+		}
+		MutableComponent reason = isModLoaded(modId)
+			? Component.translatable("config.asyncparticles.incompatibility", modName + " v" + versionToString(modId))
+			: Component.translatable("config.asyncparticles.modNotInstalled", modName);
+		return new Component[]{description.withStyle(ChatFormatting.STRIKETHROUGH), reason.withStyle(ChatFormatting.YELLOW)};
 	}
 
 	@SuppressWarnings("SameParameterValue")

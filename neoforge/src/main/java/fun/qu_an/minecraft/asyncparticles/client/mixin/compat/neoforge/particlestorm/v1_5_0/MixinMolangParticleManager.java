@@ -1,7 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.neoforge.particlestorm.v1_5_0;
 
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
-import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormCompat;
@@ -11,6 +11,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.particle.ParticleRenderType;
 import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.particle.MolangParticleEngine;
+import org.mesdag.particlestorm.particle.MolangParticleManager;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -20,8 +21,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Queue;
 
-@Pseudo
-@Mixin(targets = "org.mesdag.particlestorm.particle.MolangParticleManager", remap = false)
+@Mixin(value = MolangParticleManager.class, remap = false)
 public abstract class MixinMolangParticleManager implements ParticleStormEngineAddon {
 	@Shadow @Final
 	protected Reference2ObjectOpenHashMap<ParticleRenderType, Queue<IMolangParticleInstance>> groupedParticles;
@@ -38,6 +38,7 @@ public abstract class MixinMolangParticleManager implements ParticleStormEngineA
 		return particlesToAdd;
 	}
 
+	@Dynamic
 	@Inject(method = "orderForRender", at = @At("HEAD"), cancellable = true)
 	private void renderLayer(ParticleRenderType type, Queue<IMolangParticleInstance> queue, Camera camera,
 	                         float partialTick, CallbackInfoReturnable<Iterator<IMolangParticleInstance>> cir) {

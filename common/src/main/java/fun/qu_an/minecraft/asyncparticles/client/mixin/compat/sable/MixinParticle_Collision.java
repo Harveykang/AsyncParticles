@@ -7,6 +7,7 @@ import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadL
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.particle.Particle;
 import org.objectweb.asm.Opcodes;
+import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,16 +18,18 @@ public abstract class MixinParticle_Collision {
 	private static final ParticleThreadLocal<BoundingBox3d> asyncparticles$collisionBox =
 		ParticleThreadLocal.withInitial(ThreadUtil::isOnMainThread, BoundingBox3d::new);
 
+	@Dynamic
 	@TargetHandler(mixin = "dev.ryanhcode.sable.mixin.particle.ParticleMixin", name = "resolveAABBCollision")
 	@ModifyExpressionValue(method = "@MixinSquared:Handler", remap = false,
-		at = @At(value = "FIELD", target = "Lnet/minecraft/client/particle/Particle;TEMP_BOX:Ldev/ryanhcode/sable/companion/math/BoundingBox3d;", opcode = Opcodes.GETSTATIC))
+		at = @At(value = "FIELD", target = "TEMP_BOX:Ldev/ryanhcode/sable/companion/math/BoundingBox3d;", opcode = Opcodes.GETSTATIC))
 	private static BoundingBox3d threadLocalCollisionBox(BoundingBox3d original) {
 		return asyncparticles$collisionBox.get();
 	}
 
+	@Dynamic
 	@TargetHandler(mixin = "dev.ryanhcode.sable.mixin.particle.ParticleMixin", name = "lambda$resolveAABBCollision$0")
 	@ModifyExpressionValue(method = "@MixinSquared:Handler", remap = false,
-		at = @At(value = "FIELD", target = "Lnet/minecraft/client/particle/Particle;TEMP_BOX:Ldev/ryanhcode/sable/companion/math/BoundingBox3d;", opcode = Opcodes.GETSTATIC))
+		at = @At(value = "FIELD", target = "TEMP_BOX:Ldev/ryanhcode/sable/companion/math/BoundingBox3d;", opcode = Opcodes.GETSTATIC))
 	private static BoundingBox3d threadLocalShapeCollisionBox(BoundingBox3d original) {
 		return asyncparticles$collisionBox.get();
 	}

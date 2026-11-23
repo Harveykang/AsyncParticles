@@ -168,15 +168,15 @@ public class AsyncTickBehavior {
 		if (!ConfigHelper.isGpuOnlyAsyncParticleTick()) {
 			Collection<Queue<Particle>> queues = mc.particleEngine.particles.values();
 			for (Queue<Particle> queue : queues) {
-				if (!queues.isEmpty()) {
+				if (!queue.isEmpty()) {
 					taskHelper.addTask(() -> doParticlesRemoveIf(queue));
 				}
 			}
 		}
 		if (ConfigHelper.isGpuParticles()) {
-			Collection<Queue<TextureSheetParticle>> gpuQueues = GpuParticleBehavior.getInstance().gpuParticles.values();
+			Collection<Queue<TextureSheetParticle>> gpuQueues = GpuParticleBehavior.getInstance().getGpuParticles().values();
 			for (Queue<TextureSheetParticle> queue : gpuQueues) {
-				if (!gpuQueues.isEmpty()) {
+				if (!queue.isEmpty()) {
 					taskHelper.addTask(() -> doParticlesRemoveIf(queue));
 				}
 			}
@@ -251,7 +251,7 @@ public class AsyncTickBehavior {
 						}
 					}
 					if (ConfigHelper.isGpuParticles()) {
-						Collection<Queue<TextureSheetParticle>> gpuQueues = GpuParticleBehavior.getInstance().gpuParticles.values();
+						Collection<Queue<TextureSheetParticle>> gpuQueues = GpuParticleBehavior.getInstance().getGpuParticles().values();
 						for (Queue<TextureSheetParticle> queue : gpuQueues) {
 							if (!gpuQueues.isEmpty()) {
 								doParticlesRemoveIf(queue);
@@ -306,15 +306,15 @@ public class AsyncTickBehavior {
 	public void awaitParticleTasks() {
 		tickTaskHelper.waitForCompletion(exceptionHandler::tickExceptionally);
 		cleanupTaskHelper.waitForCompletion(ExceptionUtil::toThrowDirectly);
+		if (PolytoneEarlyCompat.AVAILABLE) {
+			PolytoneCompat.awaitTicks();
+		}
 	}
 
 	public void reset() {
 		awaitParticleTasks();
 		tickTaskHelper.disposeTasks();
 		cleanupTaskHelper.disposeTasks();
-		if (PolytoneEarlyCompat.AVAILABLE) {
-			PolytoneCompat.awaitTicks();
-		}
 		syncAnimationTypes.clear();
 		syncAnimationTypes.addAll(ConfigHelper.getSyncAnimationClassesTick());
 		syncParticleTypes.clear();
@@ -351,7 +351,7 @@ public class AsyncTickBehavior {
 						Queue<Particle> queue = e.getValue();
 						return e.getKey() + ": " + queue.size() + "/" + ((IterationSafeEvictingQueue<Particle>) queue).arraySize();
 					}).toList(),
-				GpuParticleBehavior.getInstance().gpuParticles.entrySet()
+				GpuParticleBehavior.getInstance().getGpuParticles().entrySet()
 					.stream().map(e -> {
 						Queue<TextureSheetParticle> queue = e.getValue();
 						return e.getKey() + ": " + queue.size() + "/" + ((IterationSafeEvictingQueue<TextureSheetParticle>) queue).arraySize();
@@ -368,7 +368,7 @@ public class AsyncTickBehavior {
 	public boolean shouldSync(Particle particle) {
 		return syncParticleTypes.contains(((ParticleAddon) particle).asyncparticles$getRealClass())
 			|| DevRuntimeDebug.isSyncAllParticles()
-			|| (ModListHelper.FABRIC_PARTICLE_STORM_LOADED && particle instanceof IMolangParticleInstance)
+			|| (ModListHelper.PARTICLE_STORM_LOADED && particle instanceof IMolangParticleInstance)
 			|| (ModListHelper.POLYTONE_LOADED && PolytoneCompat.shouldSync(particle));
 	}
 
@@ -406,7 +406,7 @@ public class AsyncTickBehavior {
 			.stream()
 			.collect(Collectors.toMap(ParticleRenderType::getClass, Object::toString)));
 		LOGGER.info(particleEngine.particles);
-		LOGGER.info(GpuParticleBehavior.getInstance().gpuParticles);
+		LOGGER.info(GpuParticleBehavior.getInstance().getGpuParticles());
 	}
 
 	public LevelBundle getLevelBundle() {

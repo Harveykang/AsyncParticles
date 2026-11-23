@@ -1,10 +1,17 @@
 package fun.qu_an.minecraft.asyncparticles.client.core;
 
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormDiagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.AsyncParticlesConfig;
 import fun.qu_an.minecraft.asyncparticles.client.config.ParticleAsyncMode;
+import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticleRenderer;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.MappingFailure;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleTransformFeedbackShader;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.LevelBundle;
+import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionTracker;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -32,6 +39,41 @@ public class Diagnostic {
 	private static boolean temporaryMark_disableAnimationTick = false;
 	private static boolean temporaryMark_disableAsyncRainTick = false;
 	private static boolean temporaryMark_disableAsyncParticleTick = false;
+	private static final ExceptionTracker.ExceptionQueue GPU_MAPPING_FAILURES = new ExceptionTracker.ExceptionQueue();
+	private static boolean temporaryMark_DisableGpuParticles;
+	private static String reasonOfDisableGpuParticles;
+
+	public static boolean isTemporaryDisableGpuParticles() {
+		return temporaryMark_DisableGpuParticles;
+	}
+
+	public static void onGpuMappingFailure(MappingFailure failure, IParticleRenderer renderer) {
+		boolean repeated = GPU_MAPPING_FAILURES.push(30_000, 6);
+		if (repeated) {
+			temporaryMark_DisableGpuParticles = true;
+			reasonOfDisableGpuParticles = "GPU mapping failure: " + failure.getClass().getSimpleName() + ": " + failure.getMessage();
+			AsyncTickBehavior.getInstance().reloadLater();
+		}
+		if (failure.canReleaseGlResources) {
+			try {
+				renderer.close();
+			} catch (Throwable e) {
+				failure.addSuppressed(e);
+			}
+		}
+		LOGGER.error("[AsyncParticles] {}: {}", renderer.getClass().getSimpleName(), repeated
+			? "6 buffer mapping failures within 30s. GPU particle acceleration temporarily disabled"
+			: "GPU buffer mapping failed. Rebuilding the renderer on next use", failure);
+	}
+
+	public static String getReasonsForDisablingGpuParticles() {
+		return reasonOfDisableGpuParticles == null ? "" : reasonOfDisableGpuParticles;
+	}
+
+	public static void onLinkFailure(Throwable e) {
+		temporaryMark_DisableGpuParticles = true;
+		reasonOfDisableGpuParticles = "Link failure: " + e.getClass().getSimpleName() + ": " + e.getMessage();
+	}
 
 	private static void sendChat(Supplier<MutableComponent> component) {
 		Minecraft.getInstance().execute(() -> Minecraft.getInstance().gui.getChat()
@@ -47,10 +89,10 @@ public class Diagnostic {
 					if (!illegalEntityStorageAccess) {
 						LOGGER.error("""
 							[AsyncParticles] Entity storage accessed off the main thread!
-							Consider enabling 'safeClassInstanceMultiMap'.""", new IllegalStateException(""));
+							Consider enabling 'safeEntityAccess'.""", new IllegalStateException(""));
 						sendChat(() -> Component.literal("[AsyncParticles] ").append(
 							Component.translatable("chat.asyncparticles.warn.get_entities_off_main_thread",
-								Component.translatable("config.asyncparticles.mixin.safeClassInstanceMultiMap"))));
+								Component.translatable("config.asyncparticles.mixin.safeEntityAccess"))));
 						illegalEntityStorageAccess = true;
 					}
 				}
@@ -218,6 +260,14 @@ public class Diagnostic {
 	}
 
 	public static void reset() {
+		GPU_MAPPING_FAILURES.clear();
+		temporaryMark_DisableGpuParticles = Backends.isGl() && ParticleTransformFeedbackShader.INSTANCE == null;
+		if (!temporaryMark_DisableGpuParticles) {
+			reasonOfDisableGpuParticles = null;
+		}
+		if (ParticleStormEarlyCompat.AVAILABLE) {
+			ParticleStormDiagnostic.resetDiagnosticFlag();
+		}
 		illegalEntityStorageAccess = false;
 		illegalBlockEntityStorageAccess = false;
 		firstFailedParticleTick = null;

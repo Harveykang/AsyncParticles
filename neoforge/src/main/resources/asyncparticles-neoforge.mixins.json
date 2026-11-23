@@ -9,6 +9,7 @@
   },
   "client": [
     "compat.neoforge.create.AccessorMatrix3d",
+    "compat.neoforge.create.AccessorWorldAttached",
     "compat.neoforge.create.InvokerContraptionCollider",
     "compat.neoforge.create.MixinAbstractContraptionEntity",
     "compat.neoforge.create.MixinAbstractContraptionEntity_NoParticleCollision",
@@ -21,6 +22,7 @@
     "compat.neoforge.particlestorm.MixinMolangParticleEngine",
     "compat.neoforge.particlestorm.v1_4_x.MixinMolangParticleEngine",
     "compat.neoforge.particlestorm.v1_5_0.MixinMolangParticleManager",
+    "compat.neoforge.particlestorm.MixinMolangParticleManager",
     "compat.neoforge.particlestorm.MixinParticleEngine",
     "compat.neoforge.polytone_create.MixinGpuParticleHeightmap",
     "compat.neoforge.sable_create.MixinParticle_LightCache",
@@ -29,6 +31,8 @@
     "compat.neoforge.simple_weather_create.MixinSimpleWeather$NeoBus",
     "compat.neoforge.weather2.MixinEntityRotFX",
     "compat.neoforge.weather2_create.MixinEntityRotFX",
+    "conditional.neoforge.MixinClientLevel_SafeEntityAccess_Off",
+    "conditional.neoforge.MixinClientLevel_SafeEntityAccess_On",
     "neoforge.core.particle.render.MixinParticleEngine_Render"
   ],
   "injectors": {

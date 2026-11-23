@@ -3,6 +3,7 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.vulkanmod;
 import fun.qu_an.minecraft.asyncparticles.client.compat.vulkanmod.RendererAddon;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import net.vulkanmod.vulkan.Renderer;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -41,6 +42,7 @@ public class MixinRenderer implements RendererAddon {
 	@Inject(method = "recreateSwapChain", at = @At(value = "INVOKE", target = "Lnet/vulkanmod/vulkan/shader/Pipeline;recreateDescriptorSets(I)V"))
 	private void onRecreateSwapChain2(CallbackInfo ci) {
 		if (ConfigHelper.isGpuParticles()) {
+			AsyncTickBehavior.getInstance().awaitParticleTasks();
 			GpuParticleBehavior.getInstance().getOrCreateRenderer().reset();
 		}
 	}

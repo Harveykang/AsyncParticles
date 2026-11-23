@@ -44,77 +44,41 @@ public class IterationSafeArrayList<E> extends ObjectArrayList<E> {
 		size -= (to - from);
 	}
 
-	@SuppressWarnings("unchecked")
 	@Override
-	public void addElements(final int index, final E[] a, final int offset, final int length) {
+	public void addElements(int index, E[] source, int offset, int length) {
+		if (index == size) {
+			super.addElements(index, source, offset, length);
+			return;
+		}
 		ensureIndex(index);
-		ObjectArrays.ensureOffsetLength(a, offset, length);
-		final E[] b;
-		boolean addToTail = index == size;
-		if (addToTail) {
-			b = this.a;
-		} else {
-			b = (E[]) Array.newInstance(a.getClass().getComponentType(), a.length);
-			System.arraycopy(this.a, 0, b, 0, index);
-			System.arraycopy(this.a, index, b, index + length, size - index);
+		ObjectArrays.ensureOffsetLength(source, offset, length);
+		if (length == 0) {
+			return;
 		}
-		System.arraycopy(a, offset, b, index, length);
-		size += length;
-		if (!addToTail) {
-			this.a = b;
-		}
+		int newSize = Math.addExact(size, length);
+		// Existing iterators keep the original array when a middle insertion shifts elements.
+		E[] replacement = Arrays.copyOf(a, Math.max(a.length, newSize));
+		System.arraycopy(a, index, replacement, index + length, size - index);
+		System.arraycopy(source, offset, replacement, index, length);
+		a = replacement;
+		size = newSize;
 	}
 
 	@SuppressWarnings("unchecked")
 	@Override
-	public boolean addAll(int index, final Collection<? extends E> c) {
-		if (c instanceof ObjectList) {
-			return addAll(index, (ObjectList<? extends E>) c);
-		}
+	public boolean addAll(int index, Collection<? extends E> source) {
 		ensureIndex(index);
-		int n = c.size();
-		if (n == 0) return false;
-		final E[] b;
-		boolean addToTail = index == size;
-		if (addToTail) {
-			b = this.a;
-		} else {
-			b = (E[]) Array.newInstance(a.getClass().getComponentType(), Math.max(a.length, size + n));
-			System.arraycopy(a, 0, b, 0, index);
-			System.arraycopy(a, index, b, index + n, size - index);
-		}
-		final Iterator<? extends E> i = c.iterator();
-		size += n;
-		while (n-- != 0) b[index++] = i.next();
-		assert size <= b.length;
-		if (!addToTail) {
-			this.a = b;
-		}
-		return true;
+		E[] values = (E[]) source.toArray();
+		addElements(index, values, 0, values.length);
+		return values.length != 0;
 	}
 
-	@SuppressWarnings("unchecked")
 	@Override
-	public boolean addAll(final int index, final ObjectList<? extends E> l) {
-		ensureIndex(index);
-		final int n = l.size();
-		if (n == 0) return false;
-		final E[] b;
-		boolean addToTail = index == size;
-		if (addToTail) {
-			b = this.a;
-		} else {
-			b = (E[]) Array.newInstance(a.getClass().getComponentType(), Math.max(a.length, size + n));
-			System.arraycopy(a, 0, b, 0, index);
-			System.arraycopy(a, index, b, index + n, size - index);
+	public boolean addAll(int index, ObjectList<? extends E> source) {
+		if (index == size) {
+			return super.addAll(index, source);
 		}
-		l.getElements(0, b, index, n);
-		size += n;
-		assert size <= b.length;
-		if (!addToTail) {
-			this.a = b;
-		}
-		return true;
+		return addAll(index, (Collection<? extends E>) source);
 	}
 
 	@Override
@@ -188,104 +152,99 @@ public class IterationSafeArrayList<E> extends ObjectArrayList<E> {
 	}
 
 	private class ListItr implements ObjectListIterator<E> {
-		private final E[] a;
-		private int size;
+		private final E[] array;
+		private int fence;
 		private int cursor;
-		private int index;
-		private E curr;
-		private E prev;
-		private E next;
+		private int last = -1;
+		private E current;
+		private boolean lastForward;
+		private E buffered;
+		private int bufferedIndex;
+		private boolean bufferedForward;
 
-		public ListItr(E[] es, int size, int i) {
-			a = es;
-			this.size = size;
-			cursor = i;
-			index = i;
+		ListItr(E[] array, int size, int index) {
+			this.array = array;
+			fence = Math.min(array.length, size);
+			cursor = Math.min(index, fence);
 		}
 
-		@Override
-		public E previous() {
-			if (!hasPrevious()) {
-				throw new NoSuchElementException();
-			}
-			E prev = this.prev;
-			this.next = null;
-			this.prev = null;
-			--index;
-			return curr = prev;
-		}
-
-		@Override
-		public boolean hasPrevious() {
-			if (prev != null) {
+		private boolean prepare(boolean forward) {
+			if (buffered != null && bufferedForward == forward) {
 				return true;
 			}
-			final E e = curr;
-			while (cursor > 0) {
-				if ((prev = a[--cursor]) != null && prev != e) {
+			buffered = null;
+			E skip = lastForward == forward ? current : null;
+			int step = forward ? 1 : -1;
+			for (int i = forward ? cursor : cursor - 1; i >= 0 && i < fence; i += step) {
+				E value = array[i];
+				if (value != null && value != skip) {
+					buffered = value;
+					bufferedIndex = i;
+					bufferedForward = forward;
 					return true;
 				}
 			}
-			prev = null;
 			return false;
 		}
 
-		@Override
-		public int nextIndex() {
-			return index;
-		}
-
-		@Override
-		public int previousIndex() {
-			return index - 1;
+		private E take(boolean forward) {
+			if (!prepare(forward)) {
+				throw new NoSuchElementException();
+			}
+			last = bufferedIndex;
+			cursor = forward ? last + 1 : last;
+			lastForward = forward;
+			current = buffered;
+			buffered = null;
+			return current;
 		}
 
 		@Override
 		public boolean hasNext() {
-			if (next != null) {
-				return true;
-			}
-			final E e = curr;
-			while (cursor < size) {
-				if ((next = a[cursor++]) != null && next != e) {
-					return true;
-				}
-			}
-			next = null;
-			return false;
+			return prepare(true);
 		}
 
 		@Override
 		public E next() {
-			if (!hasNext()) {
-				throw new NoSuchElementException();
-			}
-			E next = this.next;
-			this.next = null;
-			this.prev = null;
-			++index;
-			return curr = next;
+			return take(true);
 		}
 
-		/**
-		 * NOTE: This method is not thread-safe and should not be used concurrently.
-		 */
+		@Override
+		public boolean hasPrevious() {
+			return prepare(false);
+		}
+
+		@Override
+		public E previous() {
+			return take(false);
+		}
+
+		@Override
+		public int nextIndex() {
+			return cursor;
+		}
+
+		@Override
+		public int previousIndex() {
+			return cursor - 1;
+		}
+
+		/** Iterator removal requires exclusive access to the list. */
 		@Override
 		public void remove() {
-			// 实现删除元素，不抛异常
-			if (curr == null) {
+			if (last < 0) {
 				throw new IllegalStateException();
 			}
-			int i = cursor; // Do not subtract 1, as if we call previous() first, the cursor has already decremented.
-			while (i >= 0 && a[i] != curr) {
-				--i;
+			if (array != a || last >= size() || array[last] != current) {
+				throw new ConcurrentModificationException();
 			}
-			if (i < 0) {
-				throw new IllegalStateException();
+			IterationSafeArrayList.this.remove(last);
+			if (last < cursor) {
+				--cursor;
 			}
-			IterationSafeArrayList.this.remove(i);
-			--size;
-			curr = null;
+			--fence;
+			last = -1;
+			current = buffered = null;
 		}
 	}
 }

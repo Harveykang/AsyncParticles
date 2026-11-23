@@ -12,6 +12,8 @@ import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.TickParticleRecursiveAction;
 import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.BusyWaitEvictingQueue;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SpinLock;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import fun.qu_an.minecraft.asyncparticles.client.util.Utils;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -100,33 +102,32 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 		}
 
 		if (!particlesToAdd.isEmpty()) {
-			// Write like this to be compatible with e.g. Spectrum mod
-			//noinspection ForLoopReplaceableByForEach
-			for (Iterator<Particle> iterator = particlesToAdd.iterator(); iterator.hasNext(); ) {
-				particle = iterator.next();
-				this.particles.computeIfAbsent(particle.getRenderType(), renderType -> {
-					Queue<Particle> queue1 = ParticleHelper.newParticleQueue();
-					if (asyncAll && !tickBehavior.shouldSyncRenderType(renderType.getClass())) {
-						AsyncTickBehavior.getInstance().getTickTaskManager()
-							.addTask(() -> tickParticleList(queue1));
-					}
-					if (ModListHelper.FABRIC_PORTING_LIB_BASE_LOADED) {
-						asyncparticle$addRenderType(renderType);
-					}
-					return queue1;
-				}).add(particle);
-				if (tickAsync
+			BusyWaitEvictingQueue<Particle> pending = (BusyWaitEvictingQueue<Particle>) particlesToAdd;
+			try (var ignored = pending.lock()) {
+				while ((particle = pending.pollNoLock()) != null) {
+					this.particles.computeIfAbsent(particle.getRenderType(), renderType -> {
+						Queue<Particle> queue1 = ParticleHelper.newParticleQueue();
+						if (asyncAll && !tickBehavior.shouldSyncRenderType(renderType.getClass())) {
+							AsyncTickBehavior.getInstance().getTickTaskManager()
+								.addTask(() -> tickParticleList(queue1));
+						}
+						if (ModListHelper.FABRIC_PORTING_LIB_BASE_LOADED) {
+							asyncparticle$addRenderType(renderType);
+						}
+						return queue1;
+					}).add(particle);
+					if (tickAsync
 //					&& ConfigHelper.isAsyncTickParticle() // tested in asyncparticles$canTickAsync()
-					&& tickBehavior.shouldSync(particle)
-					&& !tickBehavior.shouldSyncRenderType(particle.getRenderType().getClass())) {
-					if (ConfigHelper.isGpuParticles() && GpuParticleBehavior.getInstance().canRenderFast(particle)) {
-						tickBehavior.getSyncGpuParticles(particle.getRenderType()).add(particle);
-					} else if (asyncAll) {
-						tickBehavior.getSyncParticles(particle.getRenderType()).add(particle);
+						&& tickBehavior.shouldSync(particle)
+						&& !tickBehavior.shouldSyncRenderType(particle.getRenderType().getClass())) {
+						if (ConfigHelper.isGpuParticles() && GpuParticleBehavior.getInstance().canRenderFast(particle)) {
+							tickBehavior.getSyncGpuParticles(particle.getRenderType()).add(particle);
+						} else if (asyncAll) {
+							tickBehavior.getSyncParticles(particle.getRenderType()).add(particle);
+						}
 					}
 				}
 			}
-			particlesToAdd.clear();
 		}
 	}
 
@@ -144,7 +145,7 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 		if (collection.isEmpty()) {
 			return;
 		}
-		boolean isGpu = ParticleHelper.GPU_PARTICLE_PHASE.get();
+		boolean isGpu = ParticleHelper.GPU_PARTICLE_PHASE.getBoolean();
 		boolean isAsync = ThreadUtil.isOnParticleTickerThread();
 		if (isAsync && ConfigHelper.isSplitParticleTick()) {
 			// assert this instanceof AsyncTickableParticleGroup

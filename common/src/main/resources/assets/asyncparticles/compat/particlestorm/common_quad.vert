@@ -83,6 +83,10 @@ void writeQuad(vec3 center, vec3 right, vec3 up) {
 }
 
 void main() {
+#ifdef ASYNCPARTICLES_GL_ON_ES
+    // SFPEW requires a position even with rasterizer discard enabled.
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+#endif
     // 0: camera roll only, 1: camera XYZ, 2: camera Y, 3-5: look-at, 6: fixed facing.
     int mode = int(RotationAndMode.w);
     vec3 center = mix(OldPosition, Position, PartialTick) + CameraOffset;

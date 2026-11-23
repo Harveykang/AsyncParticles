@@ -153,10 +153,14 @@ public class ModListHelper {
 		&& versionCheck("particlestorm", "1.4.3.1", null);
 	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_5_0 = FORGE_PARTICLE_STORM_LOADED
 		&& versionCheck("particlestorm", "1.5.0", null);
+	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_5_4 = FORGE_PARTICLE_STORM_LOADED
+		&& versionCheck("particlestorm", "1.5.4", null);
+	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_6_0 = FORGE_PARTICLE_STORM_LOADED
+		&& versionCheck("particlestorm", "1.6.0", null);
 	/* Confluence: Otherworld */
 	public static final boolean CONFLUENCE_LOADED = isModLoaded("confluence");
 	/* Opal Light */
-	public static final boolean OPAL_LIGHT_LOADED = isModLoaded("opallight");
+	public static final boolean OPAL_LIGHT_LOADED = isForgeModLoaded("opallight");
 	public static final boolean OPAL_LIGHT_LATER_THAN_1_2_3_3 = OPAL_LIGHT_LOADED
 		&& versionCheck("opallight", "1.2.3.3", null);
 

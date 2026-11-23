@@ -7,6 +7,7 @@ import com.mojang.logging.LogUtils;
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backend;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import net.minecraft.ChatFormatting;
@@ -49,6 +50,7 @@ public class AsyncParticlesConfig {
 	public static ParticleCleanupStrategy particle$cleanupStrategy;
 	public static boolean particle$parallelQueueRemoval;
 	public static boolean particle$parallelQueueEviction;
+	public static boolean particle$safeLegacyRandomSource;
 	public static boolean particle$particleLightCache;
 	public static boolean particle$cullUnderwaterParticleType;
 	public static boolean tick$animationTickMode;
@@ -63,6 +65,7 @@ public class AsyncParticlesConfig {
 	public static Set<String> tick$syncParticleClasses = new LinkedHashSet<>();
 	public static boolean rendering$gpuAcceleration;
 	public static boolean rendering$appendNewParticlesToRenderer;
+	public static boolean rendering$shrinkGpuParticleBuffers;
 	public static ComputeExecutionStage rendering$computeExecutionStage;
 	public static boolean rendering$tickRendererOnMainThread;
 	public static ParticleCullingMode rendering$particleCulling;
@@ -199,9 +202,19 @@ public class AsyncParticlesConfig {
 			return;
 		}
 		configObj = upgrade(configObj.version, configObj);
+		mergeDefaults(configObj);
 
 		configObj.flat();
 		save(configObj);
+	}
+
+	private static void mergeDefaults(ConfigObj configObj) {
+//		ConfigObj defaults = new ConfigObj();
+//		configObj.tick.syncParticleClasses.addAll(defaults.tick.syncParticleClasses);
+//		configObj.tick.syncAnimationClasses.addAll(defaults.tick.syncAnimationClasses);
+		ConfigObj.Tick defaults = new ConfigObj.Tick();
+		configObj.tick.syncParticleClasses.addAll(defaults.syncParticleClasses);
+		configObj.tick.syncAnimationClasses.addAll(defaults.syncAnimationClasses);
 	}
 
 	@Contract
@@ -307,6 +320,7 @@ public class AsyncParticlesConfig {
 			ParticleCleanupStrategy cleanupStrategy = ParticleCleanupStrategy.PARALLEL_WITH_TICK;
 			boolean parallelQueueRemoval = false;
 			boolean parallelQueueEviction = false;
+			boolean safeLegacyRandomSource = true;
 			boolean particleLightCache = true;
 			boolean cullUnderwaterParticleType = true;
 
@@ -315,6 +329,7 @@ public class AsyncParticlesConfig {
 				particle$cleanupStrategy = requireNonNullElse(cleanupStrategy, ParticleCleanupStrategy.PARALLEL_WITH_TICK);
 				particle$parallelQueueRemoval = parallelQueueRemoval;
 				particle$parallelQueueEviction = parallelQueueEviction;
+				particle$safeLegacyRandomSource = safeLegacyRandomSource;
 				particle$particleLightCache = particleLightCache;
 				particle$cullUnderwaterParticleType = SABLE_LOADED || cullUnderwaterParticleType;
 			}
@@ -324,6 +339,7 @@ public class AsyncParticlesConfig {
 				cleanupStrategy = particle$cleanupStrategy;
 				parallelQueueRemoval = particle$parallelQueueRemoval;
 				parallelQueueEviction = particle$parallelQueueEviction;
+				safeLegacyRandomSource = particle$safeLegacyRandomSource;
 				particleLightCache = particle$particleLightCache;
 				cullUnderwaterParticleType = particle$cullUnderwaterParticleType;
 			}
@@ -352,7 +368,8 @@ public class AsyncParticlesConfig {
 			private void flat() {
 				tick$animationTickMode = !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED && !PARTICLE_STORM_LOADED
 					&& animationTickMode;
-				tick$particleAsyncMode = requireNonNullElse(particleAsyncMode, ParticleAsyncMode.SEQUENTIAL);
+				tick$particleAsyncMode = POLYTONE_LOADED && particleAsyncMode == ParticleAsyncMode.SPLIT
+					? ParticleAsyncMode.SEQUENTIAL : requireNonNullElse(particleAsyncMode, ParticleAsyncMode.SEQUENTIAL);
 				tick$gpuOnlyAsyncParticleTick = gpuOnlyAsyncParticleTick;
 				tick$tickWeatherAsync = tickWeatherAsync && !PHYSICSMOD_LOADED;
 				tick$deferredTextureTick = deferredTextureTick && !AXIOM_LOADED;
@@ -384,7 +401,8 @@ public class AsyncParticlesConfig {
 			ParticleCullingMode particleCulling = ParticleCullingMode.SPHERE;
 			boolean gpuAcceleration = Backends.supportsGpuAcceleration();
 			boolean appendNewParticlesToRenderer = true;
-			ComputeExecutionStage computeExecutionStage = ImmPtlEarlyCompat.AVAILABLE
+			boolean shrinkGpuParticleBuffers = true;
+			ComputeExecutionStage computeExecutionStage = ImmPtlEarlyCompat.AVAILABLE || Backends.backend == Backend.OPENGL_ON_ES
 				? ComputeExecutionStage.PARTICLE_RENDERING : ComputeExecutionStage.LEVEL_RENDERING;
 			public boolean tickRendererOnMainThread = false;
 			boolean cullWeathers = !CONFLUENCE_LOADED;
@@ -393,7 +411,9 @@ public class AsyncParticlesConfig {
 				rendering$particleCulling = requireNonNullElse(particleCulling, ParticleCullingMode.SPHERE);
 				rendering$gpuAcceleration = gpuAcceleration && Backends.supportsGpuAcceleration();
 				rendering$appendNewParticlesToRenderer = appendNewParticlesToRenderer;
-				rendering$computeExecutionStage = ImmPtlEarlyCompat.AVAILABLE ? ComputeExecutionStage.PARTICLE_RENDERING
+				rendering$shrinkGpuParticleBuffers = shrinkGpuParticleBuffers;
+				rendering$computeExecutionStage = ImmPtlEarlyCompat.AVAILABLE || Backends.backend == Backend.OPENGL_ON_ES
+					? ComputeExecutionStage.PARTICLE_RENDERING
 					: requireNonNullElse(computeExecutionStage, ComputeExecutionStage.LEVEL_RENDERING);
 				rendering$cullWeathers = !CONFLUENCE_LOADED && cullWeathers;
 				rendering$tickRendererOnMainThread = tickRendererOnMainThread;
@@ -403,6 +423,7 @@ public class AsyncParticlesConfig {
 				particleCulling = rendering$particleCulling;
 				gpuAcceleration = rendering$gpuAcceleration;
 				appendNewParticlesToRenderer = rendering$appendNewParticlesToRenderer;
+				shrinkGpuParticleBuffers = rendering$shrinkGpuParticleBuffers;
 				computeExecutionStage = rendering$computeExecutionStage;
 				tickRendererOnMainThread = rendering$tickRendererOnMainThread;
 				cullWeathers = rendering$cullWeathers;

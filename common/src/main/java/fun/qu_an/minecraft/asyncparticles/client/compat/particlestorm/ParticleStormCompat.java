@@ -5,9 +5,11 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.ComputeExecutionStage;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticleRenderer;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.GlTfParticleRenderer;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.MappingFailure;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.vulkan.VkCompParticleRenderer;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
@@ -19,6 +21,8 @@ import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.vulkanmod.vulkan.VRenderSystem;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11C;
@@ -66,7 +70,11 @@ public class ParticleStormCompat {
 				}
 				if (particle.getLevel() == sourceLevel && supportedParticle(particle)) {
 					if (gpuParticles == null) {
-						gpuParticles = new ReferenceArrayList<>(queue.size());
+						if (ModListHelper.FABRIC_PARTICLE_STORM_LOADED) {
+							gpuParticles = new ReferenceArrayList<>();
+						} else {
+							gpuParticles = new ReferenceArrayList<>(queue.size());
+						}
 					}
 					gpuParticles.add((TextureSheetParticle) particle);
 					if (ModListHelper.FABRIC_PARTICLE_STORM_LOADED) {
@@ -88,9 +96,7 @@ public class ParticleStormCompat {
 			required += gpuParticles.size();
 		}
 		if (required == 0) {
-			if (renderer != null) {
-				renderer.reset();
-			}
+			sourceLevel = null;
 			return;
 		}
 		int nextCapacity = Math.max(256, capacity);
@@ -106,9 +112,16 @@ public class ParticleStormCompat {
 			renderer.resize(nextCapacity);
 		}
 		capacity = nextCapacity;
-		renderer.prepareBuffer();
-		renderer.tick(camera.getPosition(), snapshot);
-		renderer.flushBufferAndSwap(camera.getPosition());
+		try {
+			renderer.prepareBuffer();
+			renderer.tick(camera.getPosition(), snapshot);
+			renderer.flushBufferAndSwap(camera.getPosition());
+		} catch (MappingFailure e) {
+			IParticleRenderer failed = renderer;
+			renderer = null;
+			release();
+			Diagnostic.onGpuMappingFailure(e, failed);
+		}
 	}
 
 	private static boolean supportedParticle(IMolangParticleInstance particle) {
@@ -116,6 +129,9 @@ public class ParticleStormCompat {
 			return false;
 		}
 		ParticleEmitter emitter = particle.getEmitter();
+		if (emitter == null) {
+			return false;
+		}
 		EmitterPreset preset = emitter.getPreset();
 		// An attachment/matrix alone does not transform particles (e.g. TerraCurio's infinite_glow).
 		if (!preset.localPosition && !preset.localRotation) {
@@ -197,7 +213,7 @@ public class ParticleStormCompat {
 	public static void renderLayer(ParticleRenderType type, Camera camera, float partialTick) {
 		renderingLayer = null;
 		Layer layer = GPU_LAYERS.get(type);
-		if (renderer == null || layer == null || sourceLevel != Minecraft.getInstance().level
+		if (!ConfigHelper.isParticleStormGpuRendering() || renderer == null || layer == null || sourceLevel != Minecraft.getInstance().level
 			|| RenderSystem.getShader() == null
 			|| RenderSystem.getShader().getVertexFormat() != DefaultVertexFormat.PARTICLE) {
 			return;
@@ -207,19 +223,36 @@ public class ParticleStormCompat {
 				renderer.compute(camera, partialTick);
 			}
 			if (renderer.awaitCompute() != null) {
-				// double-sided billboards.
-				boolean cull = Backends.isVk() ? VRenderSystem.cull : GL11C.glIsEnabled(GL11C.GL_CULL_FACE);
-				if (cull) {
-					RenderSystem.disableCull();
-				}
-				try {
-					renderer.render(type);
-					renderingLayer = layer;
-				} finally {
-					if (cull) {
-						RenderSystem.enableCull();
-					}
-				}
+				drawBatch(type);
+				renderingLayer = layer;
+			}
+		}
+	}
+
+	public static void renderDepth(ParticleRenderType type) {
+		ShaderInstance colorShader = RenderSystem.getShader();
+		RenderSystem.depthMask(true);
+		RenderSystem.colorMask(false, false, false, false);
+		try {
+			RenderSystem.setShader(GameRenderer::getParticleShader);
+			drawBatch(type);
+		} finally {
+			RenderSystem.colorMask(true, true, true, true);
+			RenderSystem.setShader(() -> colorShader);
+		}
+	}
+
+	private static void drawBatch(ParticleRenderType type) {
+		// Double-sided billboards.
+		boolean cull = Backends.isVk() ? VRenderSystem.cull : GL11C.glIsEnabled(GL11C.GL_CULL_FACE);
+		if (cull) {
+			RenderSystem.disableCull();
+		}
+		try {
+			renderer.render(type);
+		} finally {
+			if (cull) {
+				RenderSystem.enableCull();
 			}
 		}
 	}

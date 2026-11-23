@@ -1,5 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlComputeReuseCondition;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
@@ -103,7 +104,7 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 
 	@Override
 	public int extractBatch(Context context,
-							Collection<TextureSheetParticle> particles,
+							Collection<? extends TextureSheetParticle> particles,
 							LayerBatch layerBatch,
 							long address,
 							long bufferAddress,
@@ -111,7 +112,7 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 							boolean appending) {
 		Batch batch = (Batch) layerBatch;
 		Quaternionf facing = context.facing;
-		int vertexSize = INPUT.getVertexSize();
+		int vertexSize = getInputFormat().getVertexSize();
 		int count = 0;
 		boolean cameraOnlyLayer = batch.cameraOnly;
 		Vec3 origin = positionOrigin(batch, cameraPos);
@@ -145,8 +146,10 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 			MemoryUtil.memPutFloat(address + 16L, (float) (snapshot.asyncparticles$getY() - cy));
 			MemoryUtil.memPutFloat(address + 20L, (float) (snapshot.asyncparticles$getZ() - cz));
 			float[] size = snapshot.asyncparticles$getBillboardSize();
-			MemoryUtil.memPutFloat(address + 24, size[0]);
-			MemoryUtil.memPutFloat(address + 28, size[1]);
+			// ParticleStorm 1.6 applies its emitter scale to both billboard axes.
+			float scale = ModListHelper.FORGE_PARTICLE_STORM_LATER_THAN_1_6_0 ? snapshot.asyncparticles$getQuadSize(0f) : 1f;
+			MemoryUtil.memPutFloat(address + 24, size[0] * scale);
+			MemoryUtil.memPutFloat(address + 28, size[1] * scale);
 			MemoryUtil.memPutFloat(address + 32, snapshot.asyncparticles$getU0());
 			MemoryUtil.memPutFloat(address + 36, snapshot.asyncparticles$getV0());
 			MemoryUtil.memPutFloat(address + 40, snapshot.asyncparticles$getU1());

@@ -1,6 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
-import fun.qu_an.minecraft.asyncparticles.client.config.MixinConfigHelper;
+import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,7 +21,7 @@ public class MixinLegacyRandomSource {
 	@Inject(method = "setSeed", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ThreadingDetector;makeThreadingException(Ljava/lang/String;Ljava/lang/Thread;)Lnet/minecraft/ReportedException;"),
 		cancellable = true)
 	public void safeify(long seed, CallbackInfo ci) {
-		if (MixinConfigHelper.isSafeLegacyRandomSource()) {
+		if (ConfigHelper.isSafeLegacyRandomSource()) {
 			this.seed.accumulateAndGet(0L, (prev, l1) -> (prev ^ 25214903917L) & 281474976710655L);
 			ci.cancel();
 		}
@@ -30,7 +30,7 @@ public class MixinLegacyRandomSource {
 	@Inject(method = "next", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ThreadingDetector;makeThreadingException(Ljava/lang/String;Ljava/lang/Thread;)Lnet/minecraft/ReportedException;"),
 		cancellable = true)
 	public void safeify(int size, CallbackInfoReturnable<Integer> cir) {
-		if (MixinConfigHelper.isSafeLegacyRandomSource()) {
+		if (ConfigHelper.isSafeLegacyRandomSource()) {
 			long l = this.seed.accumulateAndGet(0L, (prev, l1) -> prev * 25214903917L + 11L & 281474976710655L);
 			cir.setReturnValue((int) (l >> 48 - size));
 		}

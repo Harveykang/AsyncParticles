@@ -132,6 +132,15 @@ subprojects {
             name = "FzzyMaven"
             url = "https://maven.fzzyhmstrs.me/"
         }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    url = 'https://maven.gegy.dev'
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeGroup 'dev.lambdaurora.lambdynamiclights' }
+        }
     }
 
     dependencies {

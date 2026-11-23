@@ -1,5 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration;
 
+import java.util.Collection;
+
 public class LayerBatch {
 	public final IParticleBatchKey key;
 	public int tickOffset;
@@ -14,5 +16,13 @@ public class LayerBatch {
 
 	public int count() {
 		return tickCount + appendCount;
+	}
+
+	public static int totalAppendCount(Collection<LayerBatch> batches) {
+		int count = 0;
+		for (LayerBatch batch : batches) {
+			count += batch.appendCount;
+		}
+		return count;
 	}
 }

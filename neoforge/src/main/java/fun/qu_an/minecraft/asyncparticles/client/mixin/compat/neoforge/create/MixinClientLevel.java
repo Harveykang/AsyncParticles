@@ -6,7 +6,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
-// FIXME: thread safe and reletive pos storage
 @Mixin(ClientLevel.class)
 public class MixinClientLevel implements ContraptionHeightMapProvider {
 	@Unique

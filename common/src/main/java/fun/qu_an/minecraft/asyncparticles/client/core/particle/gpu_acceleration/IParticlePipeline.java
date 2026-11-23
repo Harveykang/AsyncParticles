@@ -38,13 +38,13 @@ public interface IParticlePipeline<C> {
 	 * Writes batch snapshots to bufferAddress and returns their count.
 	 */
 	default int extractBatch(C pipelineState,
-							 Collection<TextureSheetParticle> particles,
+							 Collection<? extends TextureSheetParticle> particles,
 							 LayerBatch batch,
 							 long address,
 							 long bufferAddress,
 							 Vec3 cameraPos,
 							 boolean appending) {
-		int vertexSize = ParticleVertexFormats.RAW_PARTICLE.getVertexSize();
+		int vertexSize = getInputFormat().getVertexSize();
 		Vec3 origin = positionOrigin(batch, cameraPos);
 		final double cx = origin.x;
 		final double cy = origin.y;

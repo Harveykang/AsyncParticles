@@ -10,9 +10,13 @@ import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
 
 public final class ParticleStormShader {
-	public static final ParticleStormShader INSTANCE = new ParticleStormShader();
+	public static final ParticleStormShader INSTANCE = ShaderCompiler.tryLink(
+		ParticleStormShader::new, ParticleStormDiagnostic::onLinkFailure);
 	private final Shader normalShader;
 	private final Shader cameraRotationShader;
+
+	public static void init() {
+	}
 
 	private record Shader(int program, int partialTick, int cameraOffset,
 						  int cameraRotation, int cameraLeft, int cameraUp) {

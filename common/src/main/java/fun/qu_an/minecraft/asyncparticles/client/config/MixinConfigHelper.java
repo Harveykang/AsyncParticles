@@ -27,12 +27,8 @@ public class MixinConfigHelper {
 		return CONFIG.getReplaceRandom().stream().filter(ModListHelper::classExists).toList();
 	}
 
-	public static boolean isSafeLegacyRandomSource() {
-		return CONFIG.isSafeLegacyRandomSource();
-	}
-
-	public static boolean isSafeClassInstanceMultiMap() {
-		return CONFIG.isSafeClassInstanceMultiMap();
+	public static boolean isSafeEntityAccess() {
+		return CONFIG.isSafeEntityAccess();
 	}
 
 	public static boolean isSafeBlockEntityMap() {

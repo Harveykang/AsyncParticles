@@ -7,7 +7,7 @@ public interface SpinLock {
 
 	void unlock();
 
-	default AutoCloseable sugar() {
+	default Guard sugar() {
 		lock();
 		return this::unlock;
 	}
@@ -28,5 +28,10 @@ public interface SpinLock {
 		} finally {
 			unlock();
 		}
+	}
+
+	interface Guard extends AutoCloseable {
+		@Override
+		void close();
 	}
 }

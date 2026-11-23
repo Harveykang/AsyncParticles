@@ -1,5 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SingleWriterMap;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -37,11 +38,11 @@ public abstract class MixinLevelChunk_SafeBlockEntityMap_On extends ChunkAccess 
 	@Inject(method = "<init>*", at = @At("RETURN"))
 	private void onInit1(CallbackInfo ci) {
 		if (level.isClientSide) {
-			if (!(blockEntities instanceof ConcurrentHashMap)) {
-				blockEntities = new ConcurrentHashMap<>(blockEntities);
+			if (!(blockEntities instanceof SingleWriterMap)) {
+				blockEntities = new SingleWriterMap<>(ThreadUtil::isOnMainThread, blockEntities);
 			}
-			if (!(pendingBlockEntities instanceof ConcurrentHashMap)) {
-				pendingBlockEntities = new ConcurrentHashMap<>(pendingBlockEntities);
+			if (!(pendingBlockEntities instanceof SingleWriterMap)) {
+				pendingBlockEntities = new SingleWriterMap<>(ThreadUtil::isOnMainThread, pendingBlockEntities);
 			}
 		}
 	}

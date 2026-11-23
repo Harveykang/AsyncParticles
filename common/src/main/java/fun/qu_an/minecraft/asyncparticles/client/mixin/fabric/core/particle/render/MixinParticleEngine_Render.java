@@ -91,7 +91,7 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 //					continue;
 //				}
 			Queue<Particle> queue = this.particles.get(particleRenderType);
-			Queue<TextureSheetParticle> gpuQueue = GpuParticleBehavior.getInstance().gpuParticles.get(particleRenderType);
+			Queue<TextureSheetParticle> gpuQueue = GpuParticleBehavior.getInstance().getGpuParticles().get(particleRenderType);
 			boolean hasGpu = particleLayout != null && gpuQueue != null && !gpuQueue.isEmpty();
 			boolean hasCpu = queue != null && !queue.isEmpty();
 			if (!hasCpu && !hasGpu) {

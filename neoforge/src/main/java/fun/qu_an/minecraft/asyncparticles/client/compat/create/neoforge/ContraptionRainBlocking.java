@@ -74,7 +74,16 @@ public class ContraptionRainBlocking {
 		ContraptionHeightMapProvider mapProvider = (ContraptionHeightMapProvider) level;
 		ContraptionHeightMap heightMap = mapProvider.asyncparticles$getHeightMap();
 		heightMap.beginUpdate(centerX, centerZ, range);
+		try {
+			fillRainBlocking(level, heightMap, centerX, centerZ, range);
+			heightMap.commitUpdate();
+		} catch (Throwable failure) {
+			heightMap.abortUpdate();
+			throw failure;
+		}
+	}
 
+	private static void fillRainBlocking(ClientLevel level, ContraptionHeightMap heightMap, int centerX, int centerZ, int range) {
 		final double queryMinX = centerX - range + 0.5;
 		final double queryMaxX = centerX + range + 0.5;
 		final double queryMinZ = centerZ - range + 0.5;
@@ -113,7 +122,6 @@ public class ContraptionRainBlocking {
 				tempHeightMap);
 		}
 
-		heightMap.commitUpdate();
 	}
 
 	private static void checkRainBlocking(AbstractContraptionEntity entity,

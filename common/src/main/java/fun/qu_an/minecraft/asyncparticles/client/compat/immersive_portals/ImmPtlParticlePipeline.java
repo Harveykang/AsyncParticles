@@ -29,7 +29,7 @@ import java.util.Map;
 
 public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticlePipeline.State>,
 	IVkParticlePipeline<ImmPtlParticlePipeline.State> {
-	private static final double REGION_SIZE = 256.0;
+	private static final float REGION_SIZE = 512.0f;
 
 	@Override
 	public State createGlState() {
@@ -51,11 +51,11 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 			region(particle.x), region(particle.y), region(particle.z));
 	}
 
-	private static long region(double coordinate) {
-		return (long) Math.floor(coordinate / REGION_SIZE);
+	private static int region(double coordinate) {
+		return (int) Math.floor(coordinate / REGION_SIZE);
 	}
 
-	private static Vec3 regionOrigin(long x, long y, long z) {
+	private static Vec3 regionOrigin(int x, int y, int z) {
 		return new Vec3((x + 0.5) * REGION_SIZE, (y + 0.5) * REGION_SIZE, (z + 0.5) * REGION_SIZE);
 	}
 

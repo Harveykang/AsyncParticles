@@ -4,9 +4,8 @@ import org.jetbrains.annotations.NotNull;
 
 import java.lang.reflect.Array;
 import java.util.*;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -61,42 +60,31 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 		return new IterationSafeEvictingQueue<>(Math.min(initialCapacity, maxCapacity), maxCapacity, onEvict);
 	}
 
-	@SuppressWarnings("unchecked")
 	@Override
 	public boolean offer(E item) {
-		if (item == null) {
-			throw new NullPointerException("Item cannot be null");
+		Objects.requireNonNull(item, "Item cannot be null");
+		while (size >= maxCapacity) {
+			onEvict.accept(removeHead());
 		}
 		Object[] q = queue;
-		int capacity = q.length;
-		int size = this.size;
-		if (size >= maxCapacity) {
-			// Remove the oldest element
-			int head = this.head;
-			int mask = capacity - 1;
-			this.head = (head + 1) & mask;
-			E evicted = (E) q[head];
-			if (evicted != null) {
-				onEvict.accept(evicted);
-			}
-			q[head] = null;
-			q[head + size & mask] = item;
-		} else {
-			if (capacity == size) {
-				q = resize(capacity = capacity << 1); // update capacity and q
-			}
-			q[(head + size) & (capacity - 1)] = item;
-			this.size++;
+		if (size == q.length) {
+			q = resize(q.length << 1);
 		}
+		q[(head + size) & (q.length - 1)] = item;
+		size++;
 		return true;
 	}
 
 	@Override
-	@SuppressWarnings("unchecked")
 	public E poll() {
 		if (size == 0) {
 			return null;
 		}
+		return removeHead();
+	}
+
+	@SuppressWarnings("unchecked")
+	private E removeHead() {
 		Object[] q = queue;
 		int head = this.head;
 		E item = (E) q[head];
@@ -141,29 +129,44 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 	}
 
 	@Override
-	public @NotNull Spliterator<E> spliterator() {
-		return new aSpliterator();
+	@SuppressWarnings("unchecked")
+	public void forEach(Consumer<? super E> action) {
+		Objects.requireNonNull(action);
+		Object[] ring = queue;
+		int mask = ring.length - 1;
+		int start = Math.min(mask, head);
+		int end = start + Math.min(size, ring.length);
+		Object previous = null;
+		for (int i = start; i < end; ++i) {
+			Object value = ring[i & mask];
+			if (value != null && value != previous) {
+				previous = value;
+				action.accept((E) value);
+			}
+		}
 	}
 
-	private final class aSpliterator implements Spliterator<E> {
-		int pos;
-		int max;
+	@Override
+	public @NotNull Spliterator<E> spliterator() {
+		Object[] array = queue;
+		int start = Math.min(array.length - 1, head);
+		return new QueueSpliterator(array, start, start + Math.min(array.length, size));
+	}
 
-		private aSpliterator(int pos, int max) {
-			assert pos <= max : "pos " + pos + " must be <= max " + max;
+	private final class QueueSpliterator implements Spliterator<E> {
+		private final Object[] array;
+		private final int max;
+		private int pos;
+
+		private QueueSpliterator(Object[] array, int pos, int max) {
+			this.array = array;
 			this.pos = pos;
 			this.max = max;
 		}
 
-		private aSpliterator() {
-			Object[] a = IterationSafeEvictingQueue.this.queue;
-			this.pos = Math.min(a.length - 1, IterationSafeEvictingQueue.this.head);
-			this.max = Math.min(a.length, IterationSafeEvictingQueue.this.size) + this.pos;
-		}
-
 		@Override
 		public int characteristics() {
-			return Spliterator.ORDERED | Spliterator.SIZED | Spliterator.SUBSIZED;
+			return Spliterator.ORDERED | Spliterator.NONNULL;
 		}
 
 		@Override
@@ -174,21 +177,25 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 		@SuppressWarnings("unchecked")
 		@Override
 		public boolean tryAdvance(final Consumer<? super E> action) {
-			int mask = queue.length - 1;
-			action.accept((E) queue[pos++ & mask]);
-			return true;
+			Objects.requireNonNull(action);
+			int mask = array.length - 1;
+			while (pos < max) {
+				E e = (E) array[pos++ & mask];
+				if (e != null) {
+					action.accept(e);
+					return true;
+				}
+			}
+			return false;
 		}
 
 		@SuppressWarnings("unchecked")
 		@Override
 		public void forEachRemaining(final Consumer<? super E> action) {
-			final Object[] a = queue;
-			int pos = this.pos;
-			final int max = this.max;
-			this.pos = max;
-			for (final int mask = queue.length - 1;
-				 pos < max; ++pos) {
-				E e = (E) a[pos & mask];
+			Objects.requireNonNull(action);
+			final int mask = array.length - 1;
+			while (pos < max) {
+				E e = (E) array[pos++ & mask];
 				if (e != null) {
 					action.accept(e);
 				}
@@ -205,7 +212,7 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 			}
 			int newPos = pos + retLen;
 			this.pos = newPos;
-			return new aSpliterator(pos, newPos);
+			return new QueueSpliterator(array, pos, newPos);
 		}
 	}
 
@@ -336,9 +343,7 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 		if (c.isEmpty()) {
 			return false;
 		}
-		for (E e : c) {
-			add(e);
-		}
+		c.forEach(this::add);
 		return true;
 	}
 
@@ -353,165 +358,141 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 	}
 
 	public void parallelRemoveIf(@NotNull Predicate<? super E> filter, boolean parallelEvicting, int threads, ExecutorService executor) {
-		if (parallelEvicting) {
-			parallelRemoveIfParallelEvicting(filter, threads, executor);
-		} else {
-			parallelRemoveIfSequencedEvicting(filter, threads, executor);
+		Objects.requireNonNull(filter);
+		if (threads <= 0) {
+			throw new IllegalArgumentException("threads must be positive");
+		}
+		int count = size;
+		if (count == 0) {
+			return;
+		}
+		long[] matches = new long[Math.ceilDiv(count, Long.SIZE)];
+		try {
+			markMatches(filter, parallelEvicting, threads, executor, matches, count);
+		} finally {
+			if (parallelEvicting) {
+				// Workers already notified these evictions, including any callback that threw.
+				removeMarked(matches, false);
+			}
+		}
+		if (!parallelEvicting) {
+			removeMarked(matches, true);
 		}
 	}
 
-	@SuppressWarnings("unchecked")
-	private void parallelRemoveIfSequencedEvicting(Predicate<? super E> filter, int threads, ExecutorService executor) {
-		final Object[] a = this.queue;
-		final int mask = a.length - 1;
-		final int size = this.size;
-		final int head = this.head;
-		// Determine the chunk size based on threads and size
-		int chunkSize = ((size + threads - 1) / threads);
-
-		Queue<E> queue = new ConcurrentLinkedQueue<>();
-		List<Future<?>> futures = new ArrayList<>(threads);
-		for (int i = 0; i < threads; i++) {
-			// Split the queue into chunks and process each chunk in parallel
-			int finalI = i;
-			futures.add(executor.submit(() -> {
-				int start = finalI * chunkSize;
-				int end = Math.min(start + chunkSize, size);
-				for (int j = start; j < end; j++) {
-					int index = (head + j) & mask;
-					E e = (E) a[index];
-//                    assert e != null;
-					if (filter.test(e)) {
-						a[index] = null; // Mark the element for removal
-						queue.add(e);
+	private void markMatches(Predicate<? super E> filter, boolean parallelEvicting, int threads,
+							 ExecutorService executor, long[] matches, int count) {
+		int wordsPerTask = Math.ceilDiv(matches.length, threads);
+		List<CompletableFuture<Void>> workers = new ArrayList<>(Math.ceilDiv(matches.length, wordsPerTask));
+		Object[] ring = queue;
+		int mask = ring.length - 1;
+		int start = head;
+		try {
+			// Each worker owns whole words, so marking a match needs no synchronization.
+			for (int word = 0; word < matches.length; word += wordsPerTask) {
+				int from = word * Long.SIZE;
+				int to = (int) Math.min(count, ((long) word + wordsPerTask) * Long.SIZE);
+				workers.add(CompletableFuture.runAsync(() -> {
+					for (int i = from; i < to; ++i) {
+						@SuppressWarnings("unchecked")
+						E value = (E) ring[(start + i) & mask];
+						if (filter.test(value)) {
+							matches[i / Long.SIZE] |= 1L << i;
+							if (parallelEvicting) {
+								onEvict.accept(value);
+							}
+						}
 					}
-				}
-			}));
-		}
-
-		// Wait for all tasks to complete
-		for (Future<?> future : futures) {
-			try {
-				future.get(); // Wait for the completion of each task
-			} catch (Exception e) {
-				throw new RuntimeException(e);
+				}, executor));
 			}
+		} finally {
+			// Submitted workers must finish even if another submission or a callback fails.
+			CompletableFuture.allOf(workers.toArray(CompletableFuture<?>[]::new)).join();
 		}
-
-		for (E e : queue) {
-			onEvict.accept(e);
-		}
-
-		// Modify the queue based on the null value
-		int newSize = 0;
-		for (int i = 0; i < size; i++) {
-			int pos = (head + i) & mask;
-			E e = (E) a[pos];
-			if (e != null) { // Check if element is not marked for removal
-				a[(head + newSize++) & mask] = e; // Copy unmarked elements to the new position
-			}
-		}
-
-		// Clear out the remaining elements
-		for (int i = newSize; i < size; i++) {
-			int pos = (head + i) & mask;
-			a[pos] = null; // Clear out the remaining elements
-		}
-
-		// Update the queue's size
-		this.size = newSize;
-	}
-
-	@SuppressWarnings("unchecked")
-	private void parallelRemoveIfParallelEvicting(Predicate<? super E> filter, int threads, ExecutorService executor) {
-		final Object[] a = this.queue;
-		final int mask = a.length - 1;
-		final int size = this.size;
-		final int head = this.head;
-		// Determine the chunk size based on threads and size
-		int chunkSize = ((size + threads - 1) / threads);
-
-		List<Future<?>> futures = new ArrayList<>(threads);
-		for (int i = 0; i < threads; i++) {
-			// Split the queue into chunks and process each chunk in parallel
-			int finalI = i;
-			futures.add(executor.submit(() -> {
-				int start = finalI * chunkSize;
-				int end = Math.min(start + chunkSize, size);
-				for (int j = start; j < end; j++) {
-					int index = (head + j) & mask;
-					E e = (E) a[index];
-//                    assert e != null;
-					if (filter.test(e)) {
-						a[index] = null; // Mark the element for removal
-						onEvict.accept(e); // Evict the element
-					}
-				}
-			}));
-		}
-
-		// Wait for all tasks to complete
-		for (Future<?> future : futures) {
-			try {
-				future.get(); // Wait for the completion of each task
-			} catch (Exception e) {
-				throw new RuntimeException(e);
-			}
-		}
-
-		// Modify the queue based on the null value
-		int newSize = 0;
-		for (int i = 0; i < size; i++) {
-			int pos = (head + i) & mask;
-			E e = (E) a[pos];
-			if (e != null) { // Check if element is not marked for removal
-				a[(head + newSize++) & mask] = e; // Copy unmarked elements to the new position
-			}
-		}
-
-		// Clear out the remaining elements
-		for (int i = newSize; i < size; i++) {
-			int pos = (head + i) & mask;
-			a[pos] = null; // Clear out the remaining elements
-		}
-
-		// Update the queue's size
-		this.size = newSize;
 	}
 
 	@Override
 	@SuppressWarnings("unchecked")
 	public boolean removeIf(@NotNull Predicate<? super E> filter) {
-		final Object[] a = this.queue;
-		final int mask = a.length - 1;
-		int i = head;
-		int to = size + i;
-		for (; i < to; i++) {
-			E e = (E) a[i & mask];
-//			assert e != null;
-			if (filter.test(e)) {
-				onEvict.accept(e);
-				break;
-			}
+		Objects.requireNonNull(filter);
+		Object[] ring = queue;
+		int mask = ring.length - 1;
+		int end = head + size;
+		int first = head;
+		while (first < end && !filter.test((E) ring[first & mask])) {
+			++first;
 		}
-		if (i == to) {
+		if (first == end) {
 			return false;
 		}
-		a[i & mask] = null;
-		int j = i++; // Index of the next element to copy.
-		for (; i < to; i++) {
-			int i1 = i & mask;
-			E e = (E) a[i1];
-//			assert e != null;
-			if (!filter.test(e)) {
-				a[j++ & mask] = e;
-			} else {
-				onEvict.accept(e);
+
+		int read = first + 1;
+		int write = first;
+		try {
+			onEvict.accept((E) ring[first & mask]);
+			while (read < end) {
+				E value = (E) ring[read & mask];
+				boolean remove = filter.test(value);
+				++read;
+				if (remove) {
+					onEvict.accept(value);
+				} else {
+					ring[write++ & mask] = value;
+				}
 			}
-			a[i1] = null;
+		} finally {
+			finishRemoval(ring, write, read, end);
 		}
-		this.size = j - head;
 		return true;
+	}
+
+	@SuppressWarnings("unchecked")
+	private void removeMarked(long[] matches, boolean notifyEvictions) {
+		Object[] ring = queue;
+		int mask = ring.length - 1;
+		int start = head;
+		int end = start + size;
+		int read = start;
+		int write = start;
+		try {
+			for (int word = 0; word < matches.length; ++word) {
+				for (long bits = matches[word]; bits != 0; bits &= bits - 1) {
+					int hit = start + word * Long.SIZE + Long.numberOfTrailingZeros(bits);
+					if (write == read) {
+						write = hit;
+					} else {
+						while (read < hit) {
+							ring[write++ & mask] = ring[read++ & mask];
+						}
+					}
+					read = hit + 1;
+					if (notifyEvictions) {
+						onEvict.accept((E) ring[hit & mask]);
+					}
+				}
+			}
+		} finally {
+			finishRemoval(ring, write, read, end);
+		}
+	}
+
+	private void finishRemoval(Object[] ring, int write, int read, int end) {
+		if (write == read) {
+			return;
+		}
+		int mask = ring.length - 1;
+		// Preserve the unprocessed suffix if a predicate or an eviction callback threw.
+		while (read < end) {
+			ring[write++ & mask] = ring[read++ & mask];
+		}
+		size = write - head;
+		int from = write & mask;
+		int removed = end - write;
+		int contiguous = Math.min(removed, ring.length - from);
+		Arrays.fill(ring, from, from + contiguous, null);
+		if (contiguous < removed) {
+			Arrays.fill(ring, 0, removed - contiguous, null);
+		}
 	}
 
 	private void removeIndex(Object[] q, int toRemove, int tail) {

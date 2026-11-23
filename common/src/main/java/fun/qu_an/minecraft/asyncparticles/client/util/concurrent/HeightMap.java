@@ -1,23 +1,11 @@
 package fun.qu_an.minecraft.asyncparticles.client.util.concurrent;
 
 import it.unimi.dsi.fastutil.longs.Long2FloatMap;
-import it.unimi.dsi.fastutil.longs.Long2FloatOpenCustomHashMap;
-import it.unimi.dsi.fastutil.longs.LongHash;
+import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
 import org.jetbrains.annotations.NotNull;
 
 public class HeightMap {
 	public static final float DEFAULT_HEIGHT = Integer.MIN_VALUE;
-	private static final LongHash.Strategy STRATEGY = new LongHash.Strategy() {
-		@Override
-		public int hashCode(long e) {
-			return getZ(e) * 31 + getX(e);
-		}
-
-		@Override
-		public boolean equals(long a, long b) {
-			return a == b;
-		}
-	};
 	private final float defaultHeight;
 	protected int pendingCenterX, pendingCenterZ, pendingRange;
 	protected Long2FloatMap heightMap, pendingHeightMap;
@@ -32,11 +20,11 @@ public class HeightMap {
 		this.defaultHeight = defaultHeight;
 		this.heightMap = newMap(defaultHeight);
 		this.pendingHeightMap = newMap(defaultHeight);
-		this.state = new State(0, 0, 0, newMap(defaultHeight));
+		this.state = new State(0, 0, 0, heightMap);
 	}
 
 	protected static @NotNull Long2FloatMap newMap(float defaultHeight) {
-		Long2FloatMap map = new Long2FloatOpenCustomHashMap(STRATEGY);
+		Long2FloatMap map = new Long2FloatOpenHashMap();
 		map.defaultReturnValue(defaultHeight);
 		return map;
 	}
@@ -50,6 +38,7 @@ public class HeightMap {
 		if (isUpdating()) {
 			throw new IllegalStateException("Cannot begin update while update is in progress");
 		}
+		pendingHeightMap.clear();
 		this.pendingCenterX = centerX;
 		this.pendingCenterZ = centerZ;
 		this.pendingRange = range;
@@ -69,10 +58,13 @@ public class HeightMap {
 		swapMaps();
 	}
 
+	public final void abortUpdate() {
+		updating = false;
+	}
+
 	protected void swapMaps() {
 		Long2FloatMap oldMap = heightMap;
 		heightMap = pendingHeightMap;
-		oldMap.clear();
 		this.pendingHeightMap = oldMap;
 	}
 
