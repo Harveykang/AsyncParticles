@@ -76,7 +76,13 @@ public class ParticleHelper {
 		}
 	}
 
-	public static void onEvict(Particle particle) {
+	public static void onDiscardToAdd(Particle particle) {
 		particle.getParticleLimit().ifPresent(limit -> Minecraft.getInstance().particleEngine.updateCount(limit, -1));
+		try {
+			if (particle.isAlive()) {
+				particle.remove();
+			}
+		} catch (Exception ignored) {
+		}
 	}
 }

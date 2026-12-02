@@ -62,11 +62,11 @@ public class MixinParticleEngine implements ParticleEngineAddon {
 	@Override
 	public void asyncparticles$discardParticlesToAdd() {
 		if (!asyncparticles$tickQueue.isEmpty()) {
-			asyncparticles$tickQueue.forEach(ParticleHelper::onEvict);
+			asyncparticles$tickQueue.forEach(ParticleHelper::onDiscardToAdd);
 			asyncparticles$tickQueue.clear();
 		}
 		if (!asyncparticles$deferredQueue.isEmpty()) {
-			asyncparticles$deferredQueue.forEach(ParticleHelper::onEvict);
+			asyncparticles$deferredQueue.forEach(ParticleHelper::onDiscardToAdd);
 			asyncparticles$deferredQueue.clear();
 		}
 	}
