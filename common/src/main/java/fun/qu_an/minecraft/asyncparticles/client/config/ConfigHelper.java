@@ -77,7 +77,7 @@ public class ConfigHelper {
 	}
 
 	public static boolean isGpuParticles() {
-		return rendering$gpuAcceleration;
+		return rendering$gpuAcceleration && !Diagnostic.isTemporaryDisableGpuParticles();
 	}
 
 	public static boolean isParallelQueueRemoval() {
