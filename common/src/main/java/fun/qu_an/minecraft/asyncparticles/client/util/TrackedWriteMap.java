@@ -152,13 +152,11 @@ public class TrackedWriteMap<K, V> implements Map<K, V> {
 
 	@Override
 	public boolean equals(Object o) {
-		if (o == null || getClass() != o.getClass()) return false;
-		TrackedWriteMap<?, ?> that = (TrackedWriteMap<?, ?>) o;
-		return Objects.equals(onWrite, that.onWrite) && Objects.equals(delegated, that.delegated);
+		return o == this || delegated.equals(o);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(onWrite, delegated);
+		return delegated.hashCode();
 	}
 }

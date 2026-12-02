@@ -2,6 +2,7 @@ package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration
 
 import com.mojang.blaze3d.platform.GlConst;
 import com.mojang.logging.LogUtils;
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backend;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import org.apache.commons.io.IOUtils;
@@ -20,16 +21,16 @@ public class ShaderCompiler {
 	public static <T> T tryLink(Supplier<T> factory, Consumer<Throwable> onError) {
 		try {
 			return factory.get();
-		} catch (LinkException e) {
+		} catch (ShaderException e) {
 			LogUtils.getLogger().warn("GPU particle shader unavailable for this session.", e);
 			onError.accept(e);
 			return null;
 		}
 	}
 
-	private static final class LinkException extends IllegalStateException {
-		LinkException(String resource, String log) {
-			super("Failed to link " + resource + ": " + log);
+	static final class ShaderException extends IllegalStateException {
+		ShaderException(String message) {
+			super(message);
 		}
 	}
 
@@ -58,10 +59,15 @@ public class ShaderCompiler {
 			throw new IllegalStateException("Failed to load shader '" + resource + "'", e);
 		}
 
+		String defines = "";
 		if (type == GlConst.GL_VERTEX_SHADER && Backends.backend == Backend.OPENGL_ON_ES) {
-			int bodyStart = source.indexOf('\n') + 1;
-			source = source.substring(0, bodyStart) + "#define ASYNCPARTICLES_GL_ON_ES\n" + source.substring(bodyStart);
+			defines += "#define ASYNCPARTICLES_GL_ON_ES\n";
 		}
+		if (ImmPtlEarlyCompat.AVAILABLE) {
+			defines += "#define IMM_PTL_CLIPPING 1\n";
+		}
+		int bodyStart = source.indexOf('\n') + 1;
+		source = source.substring(0, bodyStart) + defines + source.substring(bodyStart);
 
 		int shaderId = GL20C.glCreateShader(type);
 		int programId = 0;
@@ -72,7 +78,7 @@ public class ShaderCompiler {
 			int compileStatus = GL20C.glGetShaderi(shaderId, GlConst.GL_COMPILE_STATUS);
 			if (compileStatus == GlConst.GL_FALSE) {
 				String log = GL20C.glGetShaderInfoLog(shaderId);
-				throw new IllegalStateException("Compile error: " + log);
+				throw new ShaderException("Failed to compile " + resource + ": " + log);
 			}
 
 			programId = GL20C.glCreateProgram();
@@ -82,8 +88,8 @@ public class ShaderCompiler {
 
 			int linkStatus = GL20C.glGetProgrami(programId, GlConst.GL_LINK_STATUS);
 			if (linkStatus == GlConst.GL_FALSE) {
-				String log = GL20C.glGetProgramInfoLog(programId, 1024);
-				throw new LinkException(resource, log);
+				String log = GL20C.glGetProgramInfoLog(programId);
+				throw new ShaderException("Failed to link " + resource + ": " + log);
 			}
 			return programId;
 		} catch (RuntimeException | Error exception) {

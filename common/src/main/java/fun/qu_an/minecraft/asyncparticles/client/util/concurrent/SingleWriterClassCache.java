@@ -148,18 +148,14 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 		if (slots != null && size <= slots.length - (slots.length >>> 2)) {
 			slots[insertionSlot] = entry;
 		} else if (size > MAX_LINEAR) {
-			int capacity = slots == null ? 4 : slots.length * 2;
-			while (size > capacity - (capacity >>> 2)) {
-				capacity *= 2;
-			}
-			reindex(capacity);
+			reindex(slots == null ? MAX_LINEAR * 2 : slots.length * 2);
 		}
 	}
 
 	public SingleWriterClassCache(Map<Class<?>, List<?>> source, Class<?> baseClass, AsyncReadArrayList<?> allInstances) {
 		this.allInstances = allInstances;
-		if (source.isEmpty()) {
-			putOwned(baseClass, allInstances);
+		if (source.isEmpty() || (source.size() == 1 && source.containsKey(baseClass))) {
+			putAt(baseClass, allInstances, -1, false);
 			return;
 		}
 		boolean hasBaseClass = false;
@@ -189,24 +185,16 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 
 	@Override
 	public List<?> get(Object key) {
-		return allInstances.isOwnerThread() ? getOwned(key) : readerGet(key);
+		if (allInstances.isOwnerThread()) {
+			return getOwned(key);
+		}
+		return key instanceof Class<?> type ? readerGet(type) : publishedValue(key);
 	}
 
 	@Override
 	public List<?> getOrDefault(Object key, List<?> defaultValue) {
 		List<?> value = get(key);
 		return value == null ? defaultValue : value;
-	}
-
-	private List<?> readerGet(Object key) {
-		List<?> cached = publishedValue(key);
-		if (cached != null) {
-			return cached;
-		}
-		if (!(key instanceof Class<?> type)) {
-			return null;
-		}
-		return allInstances.filteredView(type);
 	}
 
 	@Override
@@ -258,12 +246,6 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 			slots[slot] = entry;
 		}
 		++generation;
-	}
-
-	@Override
-	public void putAll(Map<? extends Class<?>, ? extends List<?>> source) {
-		checkOwner();
-		super.putAll(source);
 	}
 
 	@Override
@@ -397,32 +379,21 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 	@Override
 	public List<?> computeIfAbsent(Class<?> type, Function<? super Class<?>, ? extends List<?>> factory) {
 		if (!allInstances.isOwnerThread()) {
-			return readerCompute(type);
+			return readerGet(type);
 		}
-		TypeEntry[] table = slots;
-		if (table == null) {
-			List<?> cached = getOwned(type);
-			return cached == null ? createType(type, factory, -1) : cached;
+		TypeEntry entry = getOwnedEntry(type);
+		if (entry != null) {
+			return entry.getValue();
 		}
-		int mask = table.length - 1;
-		int slot = firstSlot(type, mask);
-		TypeEntry entry;
-		while ((entry = table[slot]) != null) {
-			if (entry.getKey() == type) {
-				return entry.getValue();
-			}
-			slot = (slot + 1) & mask;
-		}
-		return createType(type, factory, ~slot);
-	}
-
-	private List<?> createType(Class<?> type, Function<? super Class<?>, ? extends List<?>> factory, int slot) {
-		int version = generation;
 		List<?> created = factory.apply(type);
-		return created == null ? null : putAfterLookup(type, created, slot, version, true);
+		if (created == null) {
+			return null;
+		}
+		List<?> safe = allInstances.listForCache(created);
+		return putAt(type, safe, writeSlot(type), true);
 	}
 
-	private List<?> readerCompute(Class<?> type) {
+	private List<?> readerGet(Class<?> type) {
 		List<?> cached = publishedValue(type);
 		return cached == null ? allInstances.filteredView(type) : cached;
 	}
@@ -471,7 +442,7 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 	public <T> Collection<T> readView(Class<T> type) {
 		List<?> cached;
 		if (allInstances.isOwnerThread()) {
-			// find 改动缓存时，通常刚把这个类型追加到了末尾。
+			// When find updates the cache, it usually appends this type at the end.
 			TypeEntry entry = count == 0 ? null : types[count - 1];
 			if (entry != null && entry.getKey() != type) {
 				entry = getOwnedEntry(type);
@@ -501,7 +472,23 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 		return entries;
 	}
 
-	// 仅在类型映射变化时创建条目，所属线程遍历时复用已有条目。
+	/*
+	 * Preserve AbstractMap's method delegation.
+	 */
+	@Override
+	public boolean isEmpty() {
+		return size() == 0;
+	}
+
+	@Override
+	public void putAll(Map<? extends Class<?>, ? extends List<?>> source) {
+		checkOwner();
+		for (Entry<? extends Class<?>, ? extends List<?>> entry : source.entrySet()) {
+			put(entry.getKey(), entry.getValue());
+		}
+	}
+
+	// Create entries only when the type mapping changes so the owner can reuse them during iteration.
 	private static final class TypeEntry extends SimpleImmutableEntry<Class<?>, List<?>> {
 		TypeEntry(Class<?> key, List<?> value) {
 			super(key, value);
@@ -523,7 +510,7 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 			if (next != null || cursor >= fence) {
 				return next != null;
 			}
-			// 迭代器创建后可能交给其他线程使用，因此要重新判断当前线程。
+			// Recheck the current thread because the iterator may have been passed to another thread.
 			boolean onOwner = allInstances.isOwnerThread();
 			while (cursor < fence) {
 				int index = cursor++;

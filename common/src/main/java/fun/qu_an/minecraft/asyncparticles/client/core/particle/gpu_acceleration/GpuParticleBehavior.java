@@ -3,10 +3,14 @@ package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.compat.Mappings;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlParticlePipeline;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneParticleAddon;
+import fun.qu_an.minecraft.asyncparticles.client.compat.sodium.SodiumSpriteTracker;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
@@ -18,7 +22,6 @@ import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.vulkan.IVkParticlePipeline;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
-import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.objects.Reference2BooleanMap;
 import it.unimi.dsi.fastutil.objects.Reference2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
@@ -83,11 +86,6 @@ public class GpuParticleBehavior {
 		return particle instanceof TextureSheetParticle sqp && canRenderFast(sqp);
 	}
 
-	/**
-	 * Code adapted from <a href="https://github.com/wahfl2/sodium-fabric/blob/16768661afc57ab52e7dd580eb4e2b01373bab16/src/main/java/me/jellysquid/mods/sodium/mixin/features/render/particle/ParticleManagerMixin.java#L180">wahfl2/sodium-fabric</a>
-	 * <p>
-	 * License: <a href="https://github.com/wahfl2/sodium-fabric/blob/16768661afc57ab52e7dd580eb4e2b01373bab16/README.md#-license">README.md#-license</a> and <a/><a href="https://github.com/wahfl2/sodium-fabric/blob/16768661afc57ab52e7dd580eb4e2b01373bab16/COPYING.LESSER">LGPL-3.0</a>
-	 */
 	public boolean canRenderFast(TextureSheetParticle tsp) {
 		if (PolytoneEarlyCompat.AVAILABLE && tsp instanceof PolytoneParticleAddon polytone) {
 			return ConfigHelper.isPolytoneGpuRendering() && polytone.asyncparticles$canRenderFast();
@@ -105,6 +103,11 @@ public class GpuParticleBehavior {
 		});
 	}
 
+	/**
+	 * Code adapted from <a href="https://github.com/wahfl2/sodium-fabric/blob/16768661afc57ab52e7dd580eb4e2b01373bab16/src/main/java/me/jellysquid/mods/sodium/mixin/features/render/particle/ParticleManagerMixin.java#L180">wahfl2/sodium-fabric</a>
+	 * <p>
+	 * License: <a href="https://github.com/wahfl2/sodium-fabric/blob/16768661afc57ab52e7dd580eb4e2b01373bab16/README.md#-license">README.md#-license</a> and <a/><a href="https://github.com/wahfl2/sodium-fabric/blob/16768661afc57ab52e7dd580eb4e2b01373bab16/COPYING.LESSER">LGPL-3.0</a>
+	 */
 	private boolean canRenderFast0(Class<? extends TextureSheetParticle> k) {
 		try {
 			Class<?> renderMethodDeclaringClass = k.getMethod(RENDER_METHOD,
@@ -150,20 +153,41 @@ public class GpuParticleBehavior {
 		perTickCameraPos = camera.getPosition();
 	}
 
+	public void publishFrozenSnapshot() {
+		if (renderer != null && renderer.isMapped()) {
+			try {
+				renderer.flushBufferAndSwap(getPerTickCameraPos());
+			} catch (MappingFailure failure) {
+				onMappingFailure(failure);
+			}
+			if (ModListHelper.SODIUM_LOADED) {
+				SodiumSpriteTracker.publish();
+			}
+		}
+	}
+
 	public int flushBufferAndSwap() {
 		ThreadUtil.assertOnMainThread();
 		if (renderer != null) {
+			if (!renderer.isMapped() && !renderer.isShouldSkip()) {
+				// A freeze can publish the batch early, so keep its capacity until the next write buffer is ready.
+				return capacity;
+			}
 			int requiredAppends = Math.min(ConfigHelper.getParticleLimit(), renderer.pendingAppendCount());
 			if (requiredAppends > capacity) {
 				int require = 0;
 				for (Queue<TextureSheetParticle> q : getGpuParticles().values()) {
 					require += q.size();
 				}
-				int capacity = HashCommon.nextPowerOfTwo(Math.max(require, requiredAppends));
+				int capacity = ParticleBufferCapacity.roundUp(Math.max(require, requiredAppends));
 				renderer.resize(capacity, false);
 				this.capacity = capacity;
 			}
-			return renderer.flushBufferAndSwap(getPerTickCameraPos());
+			int count = renderer.flushBufferAndSwap(getPerTickCameraPos());
+			if (ModListHelper.SODIUM_LOADED) {
+				SodiumSpriteTracker.publish();
+			}
+			return count;
 		}
 		return 0;
 	}
@@ -185,10 +209,10 @@ public class GpuParticleBehavior {
 	private int getNextCapacity(int required) {
 		int capacity = this.capacity;
 		if (capacity < required) {
-			capacity = HashCommon.nextPowerOfTwo(required);
+			capacity = ParticleBufferCapacity.roundUp(required);
 		} else if (capacity > DEFAULT_PARTICLE_LIMIT && ConfigHelper.isShrinkGpuParticleBuffers()
 			&& required < (capacity >> 2)) {
-			capacity = HashCommon.nextPowerOfTwo(Math.max(required, DEFAULT_PARTICLE_LIMIT));
+			capacity = ParticleBufferCapacity.roundUp(Math.max(required, DEFAULT_PARTICLE_LIMIT));
 		}
 		return capacity;
 	}
@@ -220,6 +244,16 @@ public class GpuParticleBehavior {
 	public void onClearParticles() {
 		gpuParticles.values().forEach(queue -> queue.forEach(ParticleHelper::removeIfAliveIgnoreExceptions));
 		gpuParticles.clear();
+		if (ParticleStormEarlyCompat.AVAILABLE && !ConfigHelper.isParticleStormGpuRendering()) {
+			ParticleStormCompat.close();
+		}
+		if (!ConfigHelper.isGpuParticles()) {
+			close();
+			return;
+		}
+		if (ModListHelper.SODIUM_LOADED) {
+			SodiumSpriteTracker.clear();
+		}
 		if (renderer != null) {
 			renderer.reset();
 		}
@@ -262,15 +296,24 @@ public class GpuParticleBehavior {
 //	}
 
 	public void onMappingFailure(MappingFailure failure) {
+		if (ModListHelper.SODIUM_LOADED) {
+			SodiumSpriteTracker.clear();
+		}
 		IParticleRenderer failed = renderer;
 		renderer = null;
 		Diagnostic.onGpuMappingFailure(failure, failed);
 	}
 
 	public void close() {
+		AsyncTickBehavior.getInstance().awaitParticleTasks();
 		if (renderer != null) {
 			renderer.close();
 			renderer = null;
 		}
+		if (ModListHelper.SODIUM_LOADED) {
+			SodiumSpriteTracker.clear();
+		}
+		capacity = 4096;
+		perTickCameraPos = Vec3.ZERO;
 	}
 }

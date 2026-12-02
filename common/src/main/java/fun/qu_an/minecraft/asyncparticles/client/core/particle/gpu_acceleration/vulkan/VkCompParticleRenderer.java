@@ -202,6 +202,7 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 
 			VkPipelineShaderStageCreateInfo sci = VkPipelineShaderStageCreateInfo.calloc(stack).sType(VK10.VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO)
 				.stage(VK10.VK_SHADER_STAGE_COMPUTE_BIT).module(sm).pName(stack.UTF8("main"));
+			particlePipeline.configureVkShaderStage(sci, stack);
 			VkComputePipelineCreateInfo.Buffer cpci = VkComputePipelineCreateInfo.calloc(1, stack).sType(VK10.VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO)
 				.stage(sci).layout(pipelineLayout);
 			LongBuffer pp = stack.mallocLong(1);
@@ -581,11 +582,6 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 //		((AccessorBuffer) vertexBuffer).setOffset(0L);
 
 		shader.clear();
-	}
-
-	@Override
-	public void resize(int capacity) {
-		resize(capacity, true);
 	}
 
 	@Override

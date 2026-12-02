@@ -129,7 +129,8 @@ public class CompatibilityTryItButton extends Button {
 
 	private static boolean isMatch(MixinConfigObj o, MixinConfigObj mixinConfigObj) {
 		return o.safeEntityAccess == mixinConfigObj.safeEntityAccess
-			&& o.safeBlockEntityMap == mixinConfigObj.safeBlockEntityMap;
+			&& o.safeBlockEntityMap == mixinConfigObj.safeBlockEntityMap
+			&& o.safeLegacyRandom == mixinConfigObj.safeLegacyRandom;
 	}
 
 	private static boolean isMatch(ConfigObj o, ConfigObj configObj) {
@@ -150,7 +151,6 @@ public class CompatibilityTryItButton extends Button {
 //					particleLimit == particle.particleLimit &&
 			o.parallelQueueRemoval == particle.parallelQueueRemoval
 				&& o.parallelQueueEviction == particle.parallelQueueEviction
-				&& o.safeLegacyRandomSource == particle.safeLegacyRandomSource
 				&& o.particleLightCache == particle.particleLightCache
 				&& o.cullUnderwaterParticleType == particle.cullUnderwaterParticleType
 				&& o.cleanupStrategy == particle.cleanupStrategy;
@@ -279,6 +279,7 @@ public class CompatibilityTryItButton extends Button {
 				MixinConfigObj mixinConfig = AsyncParticlesMixinConfig.getDefaultConfigExceptCollections();
 				mixinConfig.setSafeEntityAccess(true);
 				mixinConfig.setSafeBlockEntityMap(true);
+				mixinConfig.setSafeLegacyRandom(true);
 				preserve(modified, mixinModified, config, mixinConfig);
 				return Pair.of(config, mixinConfig);
 			}
@@ -294,6 +295,7 @@ public class CompatibilityTryItButton extends Button {
 				config.tick.tickWeatherAsync = false;
 				mixinConfig.setSafeEntityAccess(true);
 				mixinConfig.setSafeBlockEntityMap(true);
+				mixinConfig.setSafeLegacyRandom(true);
 				preserve(modified, mixinModified, config, mixinConfig);
 				return Pair.of(config, mixinConfig);
 			}

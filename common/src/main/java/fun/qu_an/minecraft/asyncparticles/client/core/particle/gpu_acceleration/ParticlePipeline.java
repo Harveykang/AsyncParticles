@@ -74,9 +74,9 @@ public class ParticlePipeline implements IGlParticlePipeline<ParticlePipeline.St
 								 int particleCount,
 								 int transformFeedback,
 								 int targetBuffer) {
-		ParticleTransformFeedbackShader.INSTANCE.use();
+		ParticleTransformFeedbackShader.getInstance().use();
 		Vec3 position = camera.getPosition();
-		ParticleTransformFeedbackShader.INSTANCE.setup(
+		ParticleTransformFeedbackShader.getInstance().setup(
 			partialTicks,
 			camera.getLeftVector().x(), camera.getLeftVector().y(), camera.getLeftVector().z(),
 			camera.getUpVector().x(), camera.getUpVector().y(), camera.getUpVector().z(),

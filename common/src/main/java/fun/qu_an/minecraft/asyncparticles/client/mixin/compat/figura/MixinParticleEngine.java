@@ -1,6 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.figura;
 
 import com.bawnorton.mixinsquared.TargetHandler;
+import com.google.common.collect.MapMaker;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import org.spongepowered.asm.mixin.Dynamic;
@@ -13,12 +14,11 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Mixin(value = ParticleEngine.class, priority = 1500)
 public class MixinParticleEngine {
 	@Unique
-	private final Map<Particle, UUID> asyncparticles$concurrentFiguraParticleMap = new ConcurrentHashMap<>();
+	private final Map<Particle, UUID> asyncparticles$concurrentFiguraParticleMap = new MapMaker().weakKeys().makeMap();
 
 	@Dynamic
 	@TargetHandler(

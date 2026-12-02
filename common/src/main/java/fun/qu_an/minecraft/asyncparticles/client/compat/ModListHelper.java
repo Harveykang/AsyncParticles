@@ -24,7 +24,7 @@ public class ModListHelper {
 	/* Sodium Extra */
 	public static final boolean SODIUM_EXTRA_LOADED = isModLoaded("sodium-extra") || isModLoaded("sodium_extra");
 	/* IRIS */
-	// What the hell of compatibility is this!
+	// Oculus also provides Iris compatibility.
 	public static final boolean IRIS_LIKE_LOADED = isModLoaded("iris") || isModLoaded("oculus");
 	public static final boolean FABRIC_IRIS_LOADED = isFabricModLoaded("iris");
 	public static final boolean FORGE_IRIS_LIKE_LOADED = isForgeModLoaded("iris") || isForgeModLoaded("oculus");
@@ -83,7 +83,8 @@ public class ModListHelper {
 	public static final boolean FORGE_SIMPLE_WEATHER_LOADED = isForgeModLoaded("simple_weather");
 	/* Vulkan Mod */
 	public static final boolean VULKAN_MOD_LOADED = isModLoaded("vulkanmod");
-	public static final boolean VULKAN_MOD_0_6 = versionCheck("vulkanmod", "0.6", "0.7");
+	public static final boolean VULKAN_MOD_0_6 = isFabricModLoaded("vulkanmod")
+		&& versionCheck("vulkanmod", "0.6", "0.7");
 	/* Beryl */
 	public static final boolean BERYL_LOADED = isModLoaded("beryl");
 	/* Lodestone */
@@ -144,7 +145,7 @@ public class ModListHelper {
 	/* Async */
 	public static final boolean ASYNC_LOADED = isModLoaded("async");
 	/* Ruok */
-	public static final boolean RUOK_LOADED = isModLoaded("ruok");
+	public static final boolean RUOK_LOADED = isModLoaded("ruok") || isModLoaded("ruokmod");
 	/* Particle Storm */
 	public static final boolean PARTICLE_STORM_LOADED = isModLoaded("particlestorm");
 	public static final boolean FABRIC_PARTICLE_STORM_LOADED = isFabricModLoaded("particlestorm");

@@ -11,14 +11,16 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
-/**
- * 不允许空值元素的列表，仅所属线程可写；读取迭代器的遍历范围有界，并提供弱一致性。
- * 所属线程以普通方式读取数组；其他线程以 acquire 语义读取单个元素，
- * 并在使用元素前校验批量复制的版本，全程不获取读锁。
- * 读取迭代器可选择跳过相邻的重复引用；索引读取按捕获的范围检查边界。
- * 显式传入的判定在每次检查时执行，列表生命周期内最多只能认定同一个写线程。
- * clone 沿用原列表的所属线程判定。
- */
+///
+/// A list that does not allow null elements, writable only by the owning thread,
+/// the iteration range of the read iterator is bounded, and weak consistency is provided.
+/// The owning thread reads the array in the usual way, other threads read individual elements with `acquire` semantics,
+/// and verifies the batch-replicated version before using the element, without acquiring any read locks throughout the process.
+/// Read iterators may optionally skip adjacent duplicate references, index-based reads check boundaries based on the captured range.
+/// Explicitly provided determinations are executed during each check, only one write thread can be identified throughout the list’s lifetime.
+/// Iterators must be traversed by the thread that created them.
+/// `clone` inherits the original list’s thread determination.
+///
 public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	private static final VarHandle ELEMENT = MethodHandles.arrayElementVarHandle(Object[].class);
 	private static final VarHandle ARRAY, SIZE, COPY_VERSION;
@@ -90,18 +92,10 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	}
 
 	@SuppressWarnings("unchecked")
-	private E read(Object[] array, int index) {
-		if (isOwnerThread()) {
-			return (E) array[index];
-		}
+	private E readAsync(Object[] array, int index) {
 		if (array.length < COPY_THRESHOLD) {
 			return (E) ELEMENT.getAcquire(array, index);
 		}
-		return readAsync(array, index);
-	}
-
-	@SuppressWarnings("unchecked")
-	private E readAsync(Object[] array, int index) {
 		for (; ; ) {
 			long version = copyVersion;
 			if ((version & 1) == 0) {
@@ -201,7 +195,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	private E getAsync(int index) {
 		Object[] array = readArray;
 		Objects.checkIndex(index, Math.min(readSize, array.length));
-		E value = read(array, index);
+		E value = readAsync(array, index);
 		if (value == null) {
 			throw new IndexOutOfBoundsException(index);
 		}
@@ -306,6 +300,10 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		}
 		int newSize = size - (to - from);
 		copy(a, to, from, newSize - from);
+		truncate(newSize);
+	}
+
+	private void truncate(int newSize) {
 		Arrays.fill(a, newSize, size, null);
 		size = newSize;
 		publishSize();
@@ -314,13 +312,11 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	@Override
 	public void clear() {
 		checkOwner();
-		Arrays.fill(a, 0, size, null);
-		size = 0;
-		publishSize();
+		truncate(0);
 	}
 
 	/**
-	 * 仅允许保持或缩小长度，否则抛异常。
+	 * Throws if the requested size exceeds the current size.
 	 */
 	@Override
 	public void size(int newSize) {
@@ -328,7 +324,9 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		if (newSize < 0 || newSize > size) {
 			throw new IllegalArgumentException("A non-null list can only shrink through size(int)");
 		}
-		removeElements(newSize, size);
+		if (newSize < size) {
+			truncate(newSize);
+		}
 	}
 
 	@Override
@@ -354,11 +352,6 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		}
 		addElements(index, values, 0, length);
 		return length != 0;
-	}
-
-	@Override
-	public boolean addAll(int index, ObjectList<? extends E> source) {
-		return addAll(index, (Collection<? extends E>) source);
 	}
 
 	@Override
@@ -422,9 +415,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 				write(newSize++, array[i]);
 			}
 		}
-		Arrays.fill(array, newSize, length, null);
-		size = newSize;
-		publishSize();
+		truncate(newSize);
 		return true;
 	}
 
@@ -443,9 +434,9 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	public void replaceAll(UnaryOperator<E> operator) {
 		checkOwner();
 		Objects.requireNonNull(operator);
-		for (int i = 0; i < size; ++i) {
-			E[] array = a;
-			int length = size;
+		E[] array = a;
+		int length = size;
+		for (int i = 0; i < length; ++i) {
 			E value = Objects.requireNonNull(operator.apply(array[i]));
 			checkUnmodified(array, length);
 			write(i, value);
@@ -490,11 +481,6 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	}
 
 	@Override
-	public void trim() {
-		trim(0);
-	}
-
-	@Override
 	public void trim(int capacity) {
 		checkOwner();
 		int length = Math.max(size, capacity);
@@ -505,7 +491,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	}
 
 	/**
-	 * 所属线程获取底层数组；其他线程获取独立的数组副本。
+	 * Returns the backing array to the owner thread and a separate copy to other threads.
 	 */
 	@Override
 	public E[] elements() {
@@ -517,7 +503,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		Object[] array = readArray;
 		E[] result = (E[]) new Object[array.length];
 		for (int i = 0; i < array.length; ++i) {
-			result[i] = read(array, i);
+			result[i] = readAsync(array, i);
 		}
 		return result;
 	}
@@ -530,7 +516,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		Object[] array = readArray;
 		int bound = Math.min(readSize, array.length);
 		for (int i = 0; i < bound; ++i) {
-			Object entry = read(array, i);
+			Object entry = readAsync(array, i);
 			if (entry != null && Objects.equals(value, entry)) {
 				return i;
 			}
@@ -545,7 +531,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		}
 		Object[] array = readArray;
 		for (int i = Math.min(readSize, array.length) - 1; i >= 0; --i) {
-			Object entry = read(array, i);
+			Object entry = readAsync(array, i);
 			if (entry != null && Objects.equals(value, entry)) {
 				return i;
 			}
@@ -577,112 +563,66 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	}
 
 	Iterator<E> readOnlyIterator() {
-		return isOwnerThread() ? new OwnerReadOnlyIterator(0) : new WorkerReadOnlyIterator(null);
+		return isOwnerThread() ? new OwnerReadOnlyIterator() : newWorkerIterator(null, 0, Integer.MAX_VALUE, skipAdjacentDuplicates);
 	}
 
 	@SuppressWarnings("unchecked")
 	private <T> Iterator<T> filteredIterator(Class<T> type) {
-		return (Iterator<T>) (isOwnerThread() ? new OwnerFilteredIterator(type) : new WorkerReadOnlyIterator(type));
+		return (Iterator<T>) (isOwnerThread() ? new OwnerFilteredIterator(type) : newWorkerIterator(type, 0, Integer.MAX_VALUE, skipAdjacentDuplicates));
 	}
 
 	private class OwnerReadOnlyIterator implements Iterator<E> {
-		int cursor;
-		BoundedListIterator reader;
-
-		private OwnerReadOnlyIterator(int cursor) {
-			this.cursor = cursor;
-		}
-
-		int lastIndex() {
-			return -1;
-		}
-
-		void advance(int position, int lastIndex) {
-			cursor = position;
-		}
-
-		final BoundedListIterator reader() {
-			if (reader == null || reader.cursor != cursor) {
-				reader = newBoundedListIterator(cursor);
-				reader.last = lastIndex();
-			}
-			return reader;
-		}
+		private int cursor;
 
 		@Override
 		public boolean hasNext() {
-			return isOwnerThread() ? cursor < size : reader().hasNext();
+			return cursor < size;
 		}
 
 		@Override
 		public E next() {
-			if (isOwnerThread()) {
-				if (cursor >= size) {
-					throw new NoSuchElementException();
-				}
-				return nextOwner();
+			if (cursor >= size) {
+				throw new NoSuchElementException();
 			}
-			BoundedListIterator iterator = reader();
-			E value = iterator.next();
-			advance(iterator.cursor, iterator.last);
-			return value;
-		}
-
-		private E nextOwner() {
-			int index = cursor;
-			advance(index + 1, index);
-			return a[index];
-		}
-
-		@Override
-		public void forEachRemaining(Consumer<? super E> action) {
-			Objects.requireNonNull(action);
-			if (isOwnerThread()) {
-				while (cursor < size) {
-					action.accept(nextOwner());
-				}
-			} else {
-				BoundedListIterator iterator = reader();
-				try {
-					iterator.forEachRemaining(action);
-				} finally {
-					advance(iterator.cursor, iterator.last);
-				}
-			}
+			return a[cursor++];
 		}
 	}
 
-	private final class OwnerListIterator extends OwnerReadOnlyIterator implements ObjectListIterator<E> {
+	private void checkLastReturned(int last) {
+		if (last < 0) {
+			checkOwner();
+			throw new IllegalStateException();
+		}
+	}
+
+	private final class OwnerListIterator implements ObjectListIterator<E> {
+		private int cursor;
 		private int last = -1;
 
 		private OwnerListIterator(int cursor) {
-			super(cursor);
+			this.cursor = cursor;
 		}
 
 		@Override
-		int lastIndex() {
-			return last;
+		public boolean hasNext() {
+			return cursor < size;
 		}
 
 		@Override
-		void advance(int position, int lastIndex) {
-			cursor = position;
-			last = lastIndex;
+		public E next() {
+			if (cursor >= size) {
+				throw new NoSuchElementException();
+			}
+			return a[last = cursor++];
 		}
 
 		@Override
 		public boolean hasPrevious() {
-			return isOwnerThread() ? cursor > 0 : reader().hasPrevious();
+			return cursor > 0;
 		}
 
 		@Override
 		public E previous() {
-			if (!isOwnerThread()) {
-				BoundedListIterator iterator = reader();
-				E value = iterator.previous();
-				advance(iterator.cursor, iterator.last);
-				return value;
-			}
 			if (cursor <= 0) {
 				throw new NoSuchElementException();
 			}
@@ -701,35 +641,25 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 
 		@Override
 		public void remove() {
-			checkOwner();
-			if (last < 0) {
-				throw new IllegalStateException();
-			}
+			checkLastReturned(last);
 			AsyncReadArrayList.this.remove(last);
 			if (last < cursor) {
 				--cursor;
 			}
 			last = -1;
-			reader = null;
 		}
 
 		@Override
 		public void set(E value) {
-			checkOwner();
-			if (last < 0) {
-				throw new IllegalStateException();
-			}
+			checkLastReturned(last);
 			AsyncReadArrayList.this.set(last, value);
-			reader = null;
 		}
 
 		@Override
 		public void add(E value) {
-			checkOwner();
 			AsyncReadArrayList.this.add(cursor, value);
 			++cursor;
 			last = -1;
-			reader = null;
 		}
 	}
 
@@ -738,7 +668,6 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		private E next;
 
 		private OwnerFilteredIterator(Class<?> type) {
-			super(0);
 			this.type = type;
 		}
 
@@ -762,26 +691,28 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 			next = null;
 			return value;
 		}
-
-		@Override
-		public void forEachRemaining(Consumer<? super E> action) {
-			Objects.requireNonNull(action);
-			while (hasNext()) {
-				action.accept(next());
-			}
-		}
 	}
 
-	private final class WorkerReadOnlyIterator implements Iterator<E> {
+	private WorkerReadOnlyIterator newWorkerIterator(Class<?> type, int from, int length, boolean distinct) {
+		return distinct ? new DistinctReadOnlyIterator(type, from, length) : new WorkerReadOnlyIterator(type, from, length);
+	}
+
+	private class WorkerReadOnlyIterator implements ObjectIterator<E> {
 		private final Object[] array = readArray;
-		private final int bound = Math.min(readSize, array.length);
+		private final int bound;
 		private int cursor;
-		private E previous;
 		private final Class<?> type;
 		private E next;
 
-		private WorkerReadOnlyIterator(Class<?> type) {
+		private WorkerReadOnlyIterator(Class<?> type, int from, int length) {
+			int available = Math.min(readSize, array.length);
+			cursor = Math.min(from, available);
+			bound = cursor + Math.min(length, available - cursor);
 			this.type = type;
+		}
+
+		boolean skip(E value) {
+			return false;
 		}
 
 		@Override
@@ -790,14 +721,11 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 				return true;
 			}
 			for (int i = cursor; i < bound; ++i) {
-				E value = read(array, i);
-				if (value == null || value == previous) {
+				E value = readAsync(array, i);
+				if (value == null || skip(value)) {
 					continue;
 				}
 				cursor = i + 1;
-				if (skipAdjacentDuplicates) {
-					previous = value;
-				}
 				if (type == null || type.isInstance(value)) {
 					next = value;
 					return true;
@@ -817,8 +745,25 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		}
 	}
 
+	private final class DistinctReadOnlyIterator extends WorkerReadOnlyIterator {
+		private E previous;
+
+		private DistinctReadOnlyIterator(Class<?> type, int from, int length) {
+			super(type, from, length);
+		}
+
+		@Override
+		boolean skip(E value) {
+			if (previous == value) {
+				return true;
+			}
+			previous = value;
+			return false;
+		}
+	}
+
 	private class BoundedListIterator implements ObjectListIterator<E> {
-		private Object[] array;
+		Object[] array;
 		private final int start;
 		private int bound;
 		private int cursor;
@@ -838,6 +783,10 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 			this.cursor = Math.min(cursor, this.bound);
 		}
 
+		E valueAt(int index) {
+			return readAsync(array, index);
+		}
+
 		E skipValue(boolean forward) {
 			return null;
 		}
@@ -852,7 +801,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 			}
 			E skip = skipValue(true);
 			for (int i = cursor; i < bound; ++i) {
-				E value = read(array, i);
+				E value = valueAt(i);
 				if (value != null && value != skip) {
 					next = value;
 					nextSlot = i;
@@ -882,7 +831,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 			}
 			E skip = skipValue(false);
 			for (int i = cursor - 1; i >= start; --i) {
-				E value = read(array, i);
+				E value = valueAt(i);
 				if (value != null && value != skip) {
 					previous = value;
 					previousSlot = i;
@@ -922,10 +871,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 
 		@Override
 		public void remove() {
-			checkOwner();
-			if (last < 0) {
-				throw new IllegalStateException();
-			}
+			checkLastReturned(last);
 			AsyncReadArrayList.this.remove(last);
 			if (last < cursor) {
 				--cursor;
@@ -940,17 +886,13 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 
 		@Override
 		public void set(E value) {
-			checkOwner();
-			if (last < 0) {
-				throw new IllegalStateException();
-			}
+			checkLastReturned(last);
 			AsyncReadArrayList.this.set(last, value);
 			forget();
 		}
 
 		@Override
 		public void add(E value) {
-			checkOwner();
 			AsyncReadArrayList.this.add(cursor, value);
 			++cursor;
 			array = a;
@@ -960,6 +902,18 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 			}
 			last = -1;
 			forget();
+		}
+	}
+
+	private final class OwnerSubListIterator extends BoundedListIterator {
+		private OwnerSubListIterator(Object[] array, int start, int bound, int cursor, SubList view) {
+			super(array, start, bound, cursor, view);
+		}
+
+		@Override
+		@SuppressWarnings("unchecked")
+		E valueAt(int index) {
+			return (E) array[index];
 		}
 	}
 
@@ -997,7 +951,12 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 
 	@Override
 	public ObjectSpliterator<E> spliterator() {
-		return ObjectSpliterators.asSpliteratorUnknownSize(iterator(), Spliterator.ORDERED | Spliterator.NONNULL);
+		return boundedSpliterator(null, 0, Integer.MAX_VALUE);
+	}
+
+	private ObjectSpliterator<E> boundedSpliterator(Class<?> type, int from, int length) {
+		ObjectIterator<E> iterator = newWorkerIterator(type, from, length, skipAdjacentDuplicates && !isOwnerThread());
+		return ObjectSpliterators.asSpliteratorUnknownSize(iterator, Spliterator.ORDERED | Spliterator.NONNULL);
 	}
 
 	@Override
@@ -1005,18 +964,16 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		if (isOwnerThread()) {
 			return Arrays.copyOf(a, size, Object[].class);
 		}
-		return copyElements(skipAdjacentDuplicates);
+		return copyElements(0, Integer.MAX_VALUE, skipAdjacentDuplicates);
 	}
 
-	private Object[] copyElements(boolean distinct) {
-		Object[] array = readArray;
-		BoundedListIterator iterator = newBoundedListIterator(array, 0, Math.min(readSize, array.length), 0, distinct, null);
-		Object[] values = new Object[iterator.bound];
+	private Object[] copyElements(int from, int length, boolean distinct) {
+		WorkerReadOnlyIterator iterator = newWorkerIterator(null, from, length, distinct);
+		Object[] values = new Object[iterator.bound - iterator.cursor];
 		int size = ObjectIterators.unwrap(iterator, values);
 		return size == values.length ? values : Arrays.copyOf(values, size);
 	}
 
-	@SuppressWarnings("unchecked")
 	@Override
 	public <T> T[] toArray(T[] target) {
 		Objects.requireNonNull(target);
@@ -1026,7 +983,12 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		if (target == a) {
 			checkOwner();
 		}
-		Object[] values = toArray();
+		return copyElements(0, Integer.MAX_VALUE, target);
+	}
+
+	@SuppressWarnings("unchecked")
+	private <T> T[] copyElements(int from, int length, T[] target) {
+		Object[] values = copyElements(from, length, skipAdjacentDuplicates);
 		if (target.length < values.length) {
 			return (T[]) Arrays.copyOf(values, values.length, target.getClass());
 		}
@@ -1059,7 +1021,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		Object[] array = readArray;
 		Objects.checkFromIndexSize(from, length, Math.min(readSize, array.length));
 		for (int i = 0; i < length; ++i) {
-			E value = read(array, from + i);
+			E value = readAsync(array, from + i);
 			if (value == null) {
 				throw new IndexOutOfBoundsException(from + i);
 			}
@@ -1071,6 +1033,80 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	public ObjectList<E> subList(int from, int to) {
 		Objects.checkFromToIndex(from, to, size());
 		return new SubList(null, from, to - from);
+	}
+
+	/*
+	 * Forward fastutil entry points to the local implementations.
+	 */
+	@Override
+	public void trim() {
+		trim(0);
+	}
+
+	@Override
+	public ObjectListIterator<E> iterator() {
+		return listIterator();
+	}
+
+	@Override
+	public ObjectListIterator<E> listIterator() {
+		return listIterator(0);
+	}
+
+	@Override
+	public boolean contains(Object value) {
+		return indexOf(value) >= 0;
+	}
+
+	@Override
+	public void addElements(int index, E[] source) {
+		addElements(index, source, 0, source.length);
+	}
+
+	@Override
+	public void setElements(E[] source) {
+		setElements(0, source);
+	}
+
+	@Override
+	public void setElements(int index, E[] source) {
+		setElements(index, source, 0, source.length);
+	}
+
+	@Override
+	public boolean addAll(ObjectList<? extends E> source) {
+		return addAll(size(), source);
+	}
+
+	@Override
+	public boolean addAll(int index, ObjectList<? extends E> source) {
+		return addAll(index, (Collection<? extends E>) source);
+	}
+
+	@Override
+	public void push(E value) {
+		add(value);
+	}
+
+	@Override
+	public E pop() {
+		if (isEmpty()) {
+			throw new NoSuchElementException();
+		}
+		return remove(size() - 1);
+	}
+
+	@Override
+	public E top() {
+		if (isEmpty()) {
+			throw new NoSuchElementException();
+		}
+		return get(size() - 1);
+	}
+
+	@Override
+	public E peek(int offset) {
+		return get(size() - 1 - offset);
 	}
 
 	private class SubList extends AbstractObjectList<E> {
@@ -1105,14 +1141,13 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 			int viewSize = Math.min(length, Math.max(0, available - from));
 			if (ownerThread) {
 				Objects.checkIndex(index, viewSize + 1);
-			} else {
-				if (index < 0) {
-					throw new IndexOutOfBoundsException(index);
-				}
-				index = Math.min(index, viewSize);
+				return new OwnerSubListIterator(array, start, start + viewSize, start + index, this);
 			}
-			return newBoundedListIterator(array, start, start + viewSize, start + index,
-				skipAdjacentDuplicates && !ownerThread, this);
+			if (index < 0) {
+				throw new IndexOutOfBoundsException(index);
+			}
+			return newBoundedListIterator(array, start, start + viewSize, start + Math.min(index, viewSize),
+				skipAdjacentDuplicates, this);
 		}
 
 		@Override
@@ -1243,7 +1278,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 
 		@Override
 		public ObjectSpliterator<E> spliterator() {
-			return ObjectSpliterators.asSpliteratorUnknownSize(iterator(), Spliterator.ORDERED | Spliterator.NONNULL);
+			return boundedSpliterator(null, from, length);
 		}
 
 		@Override
@@ -1252,9 +1287,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 				int size = size();
 				return size == 0 ? new Object[0] : Arrays.copyOfRange(a, from, from + size, Object[].class);
 			}
-			ArrayList<E> values = new ArrayList<>();
-			forEach(values::add);
-			return values.toArray();
+			return copyElements(from, length, skipAdjacentDuplicates);
 		}
 
 		@SuppressWarnings("unchecked")
@@ -1278,9 +1311,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 				}
 				return target;
 			}
-			ArrayList<E> values = new ArrayList<>();
-			forEach(values::add);
-			return values.toArray(target);
+			return copyElements(from, length, target);
 		}
 
 		@Override
@@ -1297,12 +1328,92 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		public String toString() {
 			return text(this);
 		}
+
+		/*
+		 * Preserve fastutil's method delegation.
+		 */
+		@Override
+		public ObjectListIterator<E> iterator() {
+			return listIterator();
+		}
+
+		@Override
+		public ObjectListIterator<E> listIterator() {
+			return listIterator(0);
+		}
+
+		@Override
+		public boolean add(E value) {
+			add(size(), value);
+			return true;
+		}
+
+		@Override
+		public boolean addAll(Collection<? extends E> source) {
+			return addAll(size(), source);
+		}
+
+		@Override
+		public void clear() {
+			removeElements(0, size());
+		}
+
+		@Override
+		public void addElements(int index, E[] source) {
+			addElements(index, source, 0, source.length);
+		}
+
+		@Override
+		public void setElements(E[] source) {
+			setElements(0, source);
+		}
+
+		@Override
+		public void setElements(int index, E[] source) {
+			setElements(index, source, 0, source.length);
+		}
+
+		@Override
+		public boolean addAll(ObjectList<? extends E> source) {
+			return addAll(size(), source);
+		}
+
+		@Override
+		public boolean addAll(int index, ObjectList<? extends E> source) {
+			return addAll(index, (Collection<? extends E>) source);
+		}
+
+		@Override
+		public void push(E value) {
+			add(value);
+		}
+
+		@Override
+		public E pop() {
+			if (isEmpty()) {
+				throw new NoSuchElementException();
+			}
+			return remove(size() - 1);
+		}
+
+		@Override
+		public E top() {
+			if (isEmpty()) {
+				throw new NoSuchElementException();
+			}
+			return get(size() - 1);
+		}
+
+		@Override
+		public E peek(int offset) {
+			return get(size() - 1 - offset);
+		}
 	}
 
 	@Override
 	@SuppressWarnings({"unchecked", "MethodDoesntCallSuperMethod"})
 	public AsyncReadArrayList<E> clone() {
-		E[] values = isOwnerThread() ? Arrays.copyOf(a, size) : (E[]) copyElements(false);
+		E[] values = isOwnerThread() ? Arrays.copyOf(a, size) : (E[]) copyElements(0, Integer.MAX_VALUE, false);
 		return new AsyncReadArrayList<>(values, skipAdjacentDuplicates, ownerCheck);
 	}
 
@@ -1387,7 +1498,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		E previous = null;
 		int count = 0;
 		for (int i = 0; i < bound; ++i) {
-			E value = read(array, i);
+			E value = readAsync(array, i);
 			if (value == null || value == previous) {
 				continue;
 			}
@@ -1405,14 +1516,15 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	}
 
 	/**
-	 * 按类型筛选的只读动态视图；创建视图不会填充所属线程的类型缓存。
+	 * Returns a read-only live view filtered by type. Creating the view leaves the owner's type cache untouched.
 	 */
 	public <T> List<T> filteredView(Class<T> type) {
 		Objects.requireNonNull(type);
 		return Collections.unmodifiableList(new AbstractList<>() {
 			@Override
+			@SuppressWarnings("unchecked")
 			public Spliterator<T> spliterator() {
-				return Spliterators.spliteratorUnknownSize(iterator(), Spliterator.ORDERED | Spliterator.NONNULL);
+				return (Spliterator<T>) boundedSpliterator(type, 0, Integer.MAX_VALUE);
 			}
 
 			@Override

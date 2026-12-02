@@ -94,7 +94,7 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 					!MixinConfigHelper.isSafeEntityAccess();
 				case "MixinLevelChunk_SafeBlockEntityMap_On" -> MixinConfigHelper.isSafeBlockEntityMap();
 				case "MixinLevelChunk_SafeBlockEntityMap_Off" -> !MixinConfigHelper.isSafeBlockEntityMap();
-				case "MixinLegacyRandomSource" -> !ASYNC_LOADED;
+				case "MixinLegacyRandomSource_SafeLegacyRandom_On" -> MixinConfigHelper.isSafeLegacyRandom();
 				default -> true;
 			};
 			case "compat" -> switch (split[1]) {
@@ -106,6 +106,7 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 				case "particlerain_vs" -> PARTICLERAIN_LOADED && !IS_LEGACY_PARTICLERAIN && VS_LOADED;
 				case "particlerain_create" -> PARTICLERAIN_LOADED && !IS_LEGACY_PARTICLERAIN && FORGE_CREATE_LOADED;
 				case "modernui" -> MODERN_UI_LOADED;
+				case "sodium" -> SODIUM_LOADED;
 				case "sodium_extra" -> SODIUM_EXTRA_LOADED;
 				case "iris_like" -> IRIS_LIKE_LOADED;
 				case "a_good_place" -> A_GOOD_PLACE_LOADED;
@@ -125,7 +126,7 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 				case "immersive_portals" -> ImmPtlEarlyCompat.AVAILABLE;
 				case "cosycritters" -> COSYCRITTERS_LOADED;
 				case "goop" -> GOOP_LOADED;
-				case "vulkanmod" -> VULKAN_MOD_LOADED;
+				case "vulkanmod" -> VULKAN_MOD_0_6;
 				default -> throw new IllegalArgumentException("Unknown compat mixin: " + mixinClassName);
 			};
 			case "fabric" -> switch (split[1]) {

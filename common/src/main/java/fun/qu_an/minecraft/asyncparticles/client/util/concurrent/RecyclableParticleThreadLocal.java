@@ -42,7 +42,7 @@ public final class RecyclableParticleThreadLocal<T> {
 	}
 
 	/**
-	 * 在该变量的整个生命周期内，此判定只能将同一个线程认定为主线程。
+	 * The predicate must identify the same main thread for the lifetime of this variable.
 	 */
 	public static <S> RecyclableParticleThreadLocal<S> withInitial(BooleanSupplier isMainThread, Supplier<? extends S> supplier) {
 		return new RecyclableParticleThreadLocal<>(Objects.requireNonNull(isMainThread), supplier);

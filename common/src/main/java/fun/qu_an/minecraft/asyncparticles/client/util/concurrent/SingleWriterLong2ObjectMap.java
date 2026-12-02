@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.longs.AbstractLongSet;
 import it.unimi.dsi.fastutil.longs.Long2ObjectFunction;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongIterators;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.longs.LongSpliterator;
 import it.unimi.dsi.fastutil.longs.LongSpliterators;
@@ -19,7 +20,6 @@ import it.unimi.dsi.fastutil.objects.ObjectSpliterators;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -31,13 +31,14 @@ import java.util.function.Function;
 import java.util.function.LongFunction;
 
 /**
- *  Supports single-writer, multiple-reader scenarios. Modifications to the map via views must also be performed by the write thread.
- *  When transferring write permissions, there must be a happens-before relationship between the two threads.
+ * Supports single-writer, multiple-reader scenarios. Modifications to the map via views must also be performed by the write thread.
+ * When transferring write permissions, there must be a happens-before relationship between the two threads.
  * Concurrent reads have weak consistency. After a write is complete,
  * newly initiated reads and traversals will see the complete contents of the current map.
  * Views traverse the hash table in unspecified order.
+ * A traversal may visit a key again if it is removed and reinserted during that traversal.
  * By default, only the thread that created the map can delete entries via an iterator.
- * Entries do not support {@code setValue}; write threads can update values using {@code put}, {@code replace}, or {@code replaceAll}.
+ * Entries do not support {@code setValue}.
  */
 public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<V> {
 	private static final int MIN_CAPACITY = 16;
@@ -64,16 +65,6 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 		@Override
 		public int hashCode() {
 			return SingleWriterLong2ObjectMap.this.hashCode();
-		}
-
-		@Override
-		public Object[] toArray() {
-			return collect(iterator()).toArray();
-		}
-
-		@Override
-		public <T> T[] toArray(T[] array) {
-			return collect(iterator()).toArray(array);
 		}
 
 		@Override
@@ -129,8 +120,7 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 
 		@Override
 		public long[] toLongArray() {
-			// 显式转换为数组时允许复制元素。此处的流按实际遍历数量确定长度。
-			return longStream().toArray();
+			return LongIterators.unwrap(iterator());
 		}
 
 		@Override
@@ -141,22 +131,6 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 			}
 			System.arraycopy(actual, 0, array, 0, actual.length);
 			return array;
-		}
-
-		@Override
-		@Deprecated
-		public long[] toLongArray(long[] array) {
-			return toArray(array);
-		}
-
-		@Override
-		public Object[] toArray() {
-			return collect(iterator()).toArray();
-		}
-
-		@Override
-		public <T> T[] toArray(T[] array) {
-			return collect(iterator()).toArray(array);
 		}
 
 		@Override
@@ -209,18 +183,35 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 		public void clear() {
 			SingleWriterLong2ObjectMap.this.clear();
 		}
+
+		/*
+		 * Preserve fastutil's method delegation.
+		 */
+		@Deprecated
+		@Override
+		public long[] toLongArray(long[] array) {
+			return toArray(array);
+		}
+
+		@Deprecated
+		@Override
+		public boolean rem(long key) {
+			return remove(key);
+		}
+
+		@Deprecated
+		@Override
+		public boolean contains(Object key) {
+			return key != null && contains(((Long) key).longValue());
+		}
+
+		@Deprecated
+		@Override
+		public boolean remove(Object key) {
+			return key != null && rem(((Long) key).longValue());
+		}
 	};
 	private final ObjectCollection<V> values = new AbstractObjectCollection<>() {
-		@Override
-		public Object[] toArray() {
-			return collect(iterator()).toArray();
-		}
-
-		@Override
-		public <T> T[] toArray(T[] array) {
-			return collect(iterator()).toArray(array);
-		}
-
 		@Override
 		public String toString() {
 			return viewString(iterator(), this);
@@ -356,8 +347,7 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 		Node<V>[] slots = table.slots;
 		int mask = slots.length - 1;
 		int index = (int) HashCommon.mix(key) & mask;
-		// 限制探测次数，即使其他线程持续插入，读线程也能结束查找。
-		for (int left = slots.length; left > 0; left--, index = (index + 1) & mask) {
+		for (;;) {
 			Node<V> node = acquire(slots, index);
 			if (node == null) {
 				return null;
@@ -365,24 +355,28 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 			if (node != DELETED && node.key == key) {
 				return node;
 			}
+			index = (index + 1) & mask;
 		}
-		return null;
 	}
 
 	@Override
 	public V put(long key, V value) {
+		return put(key, value, false);
+	}
+
+	private V put(long key, V value, boolean onlyIfMissing) {
 		Table<V> current = table;
 		Node<V>[] slots = current.slots;
 		int mask = slots.length - 1;
 		int index = (int) HashCommon.mix(key) & mask;
 		int deleted = -1;
-		// 只有写线程以普通读访问槽位，读线程不会修改槽位。
+		// The sole writer can read slots with plain loads.
 		for (;;) {
 			Node<V> node = slots[index];
 			if (node == null) {
 				if (deleted < 0 && current.used == current.limit) {
 					rebuild(current);
-					return put(key, value);
+					return put(key, value, onlyIfMissing);
 				}
 				if (deleted >= 0) {
 					index = deleted;
@@ -391,7 +385,7 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 				}
 				SLOT.setRelease(slots, index, new Node<>(key, value));
 				SIZE.setRelease(this, size + 1);
-				return defaultReturnValue();
+				return onlyIfMissing ? value : defaultReturnValue();
 			}
 			if (node == DELETED) {
 				if (deleted < 0) {
@@ -399,7 +393,9 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 				}
 			} else if (node.key == key) {
 				V previous = node.value;
-				VALUE.setRelease(node, value);
+				if (!onlyIfMissing) {
+					VALUE.setRelease(node, value);
+				}
 				return previous;
 			}
 			index = (index + 1) & mask;
@@ -408,10 +404,11 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 
 	private void rebuild(Table<V> old) {
 		int capacity = old.slots.length;
-		if (size >= old.limit / 2) {
-			if (capacity == 1 << 30) {
+		if (capacity == 1 << 30) {
+			if (size == old.limit) {
 				throw new IllegalStateException("Map capacity exhausted");
 			}
+		} else if (size >= old.limit / 2) {
 			capacity *= 2;
 		}
 		rebuild(old, capacity);
@@ -429,7 +426,7 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 				replacement.used++;
 			}
 		}
-		// 已经在读取旧数组的读者可以继续使用它。
+		// Readers can finish traversing the old array.
 		table = replacement;
 	}
 
@@ -485,9 +482,9 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 			return node.value;
 		}
 		V value = function.apply(key);
-		// 回调可能递归插入当前键、清空表或触发扩容，因此要在回调返回后重新探测。
-		// 这次探测同时完成查找和写入。
-		return putIfMissing(key, value);
+		// The callback may insert this key, clear the table, or trigger a resize.
+		// Probe again and insert in the same pass if the key is still absent.
+		return put(key, value, true);
 	}
 
 	@Override
@@ -499,45 +496,11 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 		}
 		boolean present = function.containsKey(key);
 		if (present) {
-			return putIfMissing(key, function.get(key));
+			return put(key, function.get(key), true);
 		}
 		V value = defaultReturnValue();
 		node = find(key);
 		return node == null ? value : node.value;
-	}
-
-	/** 回调结束后只有写线程可以提交；如果键已存在，即使映射值为 null 也保留原值。 */
-	private V putIfMissing(long key, V value) {
-		Table<V> current = table;
-		Node<V>[] slots = current.slots;
-		int mask = slots.length - 1;
-		int index = (int) HashCommon.mix(key) & mask;
-		int deleted = -1;
-		for (;;) {
-			Node<V> node = slots[index];
-			if (node == null) {
-				if (deleted < 0 && current.used == current.limit) {
-					rebuild(current);
-					return putIfMissing(key, value);
-				}
-				if (deleted >= 0) {
-					index = deleted;
-				} else {
-					current.used++;
-				}
-				SLOT.setRelease(slots, index, new Node<>(key, value));
-				SIZE.setRelease(this, size + 1);
-				return value;
-			}
-			if (node == DELETED) {
-				if (deleted < 0) {
-					deleted = index;
-				}
-			} else if (node.key == key) {
-				return node.value;
-			}
-			index = (index + 1) & mask;
-		}
 	}
 
 	@Override
@@ -616,6 +579,57 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 		return values;
 	}
 
+	/*
+	 * Preserve fastutil's method delegation.
+	 */
+	@Deprecated
+	@SuppressWarnings({"unchecked", "rawtypes"})
+	@Override
+	public ObjectSet<Map.Entry<Long, V>> entrySet() {
+		return (ObjectSet) long2ObjectEntrySet();
+	}
+
+	@Deprecated
+	@Override
+	public V computeIfAbsentPartial(long key, Long2ObjectFunction<? extends V> function) {
+		return computeIfAbsent(key, function);
+	}
+
+	@Deprecated
+	@Override
+	public boolean containsKey(Object key) {
+		return key != null && containsKey(((Long) key).longValue());
+	}
+
+	@Deprecated
+	@Override
+	public V put(Long key, V value) {
+		long k = key.longValue();
+		boolean present = containsKey(k);
+		V previous = put(k, value);
+		return present ? previous : null;
+	}
+
+	@Deprecated
+	@Override
+	public V remove(Object key) {
+		if (key == null) {
+			return null;
+		}
+		long k = ((Long) key).longValue();
+		return containsKey(k) ? remove(k) : null;
+	}
+
+	@Override
+	public V apply(long key) {
+		return get(key);
+	}
+
+	@Override
+	public V apply(Long key) {
+		return get(key);
+	}
+
 	@Override
 	public int hashCode() {
 		int hash = 0;
@@ -685,12 +699,6 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 		};
 	}
 
-	private static <E> ArrayList<E> collect(Iterator<E> iterator) {
-		ArrayList<E> result = new ArrayList<>();
-		iterator.forEachRemaining(result::add);
-		return result;
-	}
-
 	private static String viewString(Iterator<?> iterator, Object view) {
 		StringBuilder result = new StringBuilder("[");
 		boolean first = true;
@@ -728,7 +736,7 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 
 		private Node(long key, V value) {
 			this.key = key;
-			// 此时只有写线程能看到该节点，稍后对槽位或链表指针的 release 写入会发布这里的修改。
+			// The release store that publishes this node also publishes its initial value.
 			VALUE.set(this, value);
 		}
 

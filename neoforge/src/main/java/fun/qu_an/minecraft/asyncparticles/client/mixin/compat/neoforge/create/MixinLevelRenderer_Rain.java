@@ -44,11 +44,10 @@ public class MixinLevelRenderer_Rain {
 	                                  @Share("rainPos") LocalRef<BlockPos.MutableBlockPos> rainPosRef,
 	                                  @Share(value = "contraptionSurfaceY", namespace = AsyncParticlesClient.MOD_ID) LocalIntRef contraptionSurfaceY) {
 		int i = Mth.ceil(ContraptionRainBlocking.getHeight(level, blockPos));
-		boolean b = blockPos.getY() > i;
-		if (b) {
+		contraptionSurfaceY.set(i);
+		if (blockPos.getY() > i) {
 			return blockPos;
 		}
-		contraptionSurfaceY.set(i); // must set after all other mods' injections.
 		// record the contraption rain height,
 		// we must compare it with the finally calculated rain height by other mods
 		BlockPos.MutableBlockPos rainPos = rainPosRef.get();

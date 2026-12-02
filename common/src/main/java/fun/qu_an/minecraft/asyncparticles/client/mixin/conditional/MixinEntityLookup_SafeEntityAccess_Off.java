@@ -2,15 +2,12 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.EntityStorageHelper;
-import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.world.level.entity.EntityAccess;
 import net.minecraft.world.level.entity.EntityLookup;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.Collections;
 import java.util.UUID;
@@ -40,12 +37,8 @@ public class MixinEntityLookup_SafeEntityAccess_Off<T extends EntityAccess> {
 		}
 	}
 
-	@WrapOperation(method = "getAllEntities", at = @At(value = "INVOKE",
-		target = "Lcom/google/common/collect/Iterables;unmodifiableIterable(Ljava/lang/Iterable;)Ljava/lang/Iterable;"))
-	private Iterable<T> onGetAllEntities(Iterable<T> iterable, Operation<Iterable<T>> original) {
-		if (!ThreadUtil.isOnClientTickThread()) {
-			return original.call(iterable);
-		}
-		return EntityStorageHelper.isReadBlocked() ? Collections.emptyList() : EntityStorageHelper.guardReads(iterable);
+	@WrapMethod(method = "getAllEntities")
+	private Iterable<T> onGetAllEntities(Operation<Iterable<T>> original) {
+		return EntityStorageHelper.isReadBlocked() ? Collections.emptyList() : original.call();
 	}
 }

@@ -1,8 +1,8 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
-import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import fun.qu_an.minecraft.asyncparticles.client.util.TrackedWriteMap;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.world.level.ChunkPos;
@@ -37,10 +37,17 @@ public abstract class MixinLevelChunk_SafeBlockEntityMap_Off extends ChunkAccess
 	@Inject(method = "getBlockEntity(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/chunk/LevelChunk$EntityCreationType;)Lnet/minecraft/world/level/block/entity/BlockEntity;",
 		at = @At("HEAD"), cancellable = true)
 	private void onGetBlockEntity(BlockPos pos,
-	                              LevelChunk.EntityCreationType creationType,
-	                              CallbackInfoReturnable<BlockEntity> cir) {
-		if (level.isClientSide && ThreadUtil.isOnParticleThread()) {
-			cir.setReturnValue(blockEntities.get(pos));
+								  LevelChunk.EntityCreationType creationType,
+								  CallbackInfoReturnable<BlockEntity> cir) {
+		if (ThreadUtil.isOnParticleThread()) {
+			Diagnostic.illegalBlockEntityStorageAccess();
+			BlockEntity blockEntity;
+			try {
+				blockEntity = blockEntities.get(pos);
+			} catch (Exception t) {
+				blockEntity = null;
+			}
+			cir.setReturnValue(blockEntity);
 		}
 	}
 

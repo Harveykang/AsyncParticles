@@ -41,7 +41,7 @@ public class AsyncParticlesMixinMemberCanceller implements MixinMemberCanceller 
 			case "foundry.veil.mixin.performance.client.PerformanceLevelRendererMixin" ->
 				"clearParticlesColor".equals(mixinMethodName);
 			case "me.fzzyhmstrs.particle_core.mixins.ParticleManagerAsyncMixin" ->
-				"particle_core_synchronizeParticleAdds".equals(mixinMethodName);
+				"particle_core_synchronizeParticleAdds".equals(mixinMethodName) || "particle_core_asyncParticleTicking".equals(mixinMethodName);
 			case "team.teampotato.ruok.mixin.minecraft.ParticleManagerMixin" ->
 				"tick".equals(mixinMethodName);
 			case "team.teampotato.ruok.mixin.minecraft.particle.ParticleManagerMixin" ->

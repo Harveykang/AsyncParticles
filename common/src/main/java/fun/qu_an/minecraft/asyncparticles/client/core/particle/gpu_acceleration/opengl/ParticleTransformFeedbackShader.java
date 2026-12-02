@@ -1,13 +1,16 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl;
 
 import com.mojang.blaze3d.platform.GlConst;
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
 
+import java.util.Objects;
+
 public class ParticleTransformFeedbackShader {
-	public static final ParticleTransformFeedbackShader INSTANCE = ShaderCompiler.tryLink(
+	private static final ParticleTransformFeedbackShader INSTANCE = ShaderCompiler.tryLink(
 		ParticleTransformFeedbackShader::new, Diagnostic::onLinkFailure);
 
 	public static void init() {
@@ -19,6 +22,7 @@ public class ParticleTransformFeedbackShader {
 	public final int CameraLeft;
 	public final int CameraUp;
 	public final int PartialCameraPos;
+	public final int ImmPtl_PortalPlane;
 
 	private ParticleTransformFeedbackShader() {
 		programId = ShaderCompiler.createShaderProgram(
@@ -35,6 +39,9 @@ public class ParticleTransformFeedbackShader {
 				GL20C.glBindAttribLocation(programId, 6, "Color");
 				GL20C.glBindAttribLocation(programId, 7, "Light");
 				GL20C.glBindAttribLocation(programId, 8, "Rolls");
+				if (ImmPtlEarlyCompat.AVAILABLE) {
+					GL20C.glBindAttribLocation(programId, 9, "BoundingBoxCenter");
+				}
 				Backends.glTf.glTransformFeedbackVaryings(programId,
 					new String[]{
 						"Position_0", "UV0_0", "Color_0", "UV2_0",
@@ -49,7 +56,7 @@ public class ParticleTransformFeedbackShader {
 		try {
 			int loc = GL20C.glGetAttribLocation(programId, "Rolls");
 			if (loc != 8) {
-				throw new IllegalStateException("Attrib binding failed: Rolls at " + loc);
+				throw new ShaderCompiler.ShaderException("Expected Rolls at attribute location 8, got " + loc);
 			}
 
 			// Uniforms
@@ -57,10 +64,19 @@ public class ParticleTransformFeedbackShader {
 			CameraLeft = GL20C.glGetUniformLocation(programId, "CameraLeft");
 			CameraUp = GL20C.glGetUniformLocation(programId, "CameraUp");
 			PartialCameraPos = GL20C.glGetUniformLocation(programId, "PartialCameraPos");
-		} catch (RuntimeException | Error exception) {
+			ImmPtl_PortalPlane = ImmPtlEarlyCompat.AVAILABLE ? GL20C.glGetUniformLocation(programId, "ImmPtl_PortalPlane") : -1;
+		} catch (Throwable t) {
 			GL20C.glDeleteProgram(programId);
-			throw exception;
+			throw t;
 		}
+	}
+
+	public static boolean isInvalid() {
+		return INSTANCE == null;
+	}
+
+	public static ParticleTransformFeedbackShader getInstance() {
+		return Objects.requireNonNull(INSTANCE);
 	}
 
 	public void use() {

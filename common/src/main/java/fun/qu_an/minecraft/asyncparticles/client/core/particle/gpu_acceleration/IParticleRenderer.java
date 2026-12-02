@@ -79,14 +79,14 @@ public interface IParticleRenderer extends Closeable {
 
 	void render(ParticleRenderType renderType);
 
-	void resize(int particleLimit);
+	default void resize(int capacity) {
+		resize(capacity, true);
+	}
 
 	/**
 	 * @param preserveRendering When false, the renderer may discard the published frame. Preserve any in-progress tick data.
 	 */
-	default void resize(int capacity, boolean preserveRendering) {
-		resize(capacity);
-	}
+	void resize(int capacity, boolean preserveRendering);
 
 	Collection<ParticleRenderType> getComputeLayers();
 

@@ -23,8 +23,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.concurrent.ConcurrentHashMap;
-
 @Mixin(value = LevelChunk.class, priority = 1500)
 public abstract class MixinLevelChunk_SafeBlockEntityMap_On extends ChunkAccess {
 	@Shadow
@@ -52,7 +50,7 @@ public abstract class MixinLevelChunk_SafeBlockEntityMap_On extends ChunkAccess 
 	private void onGetBlockEntity(BlockPos pos,
 								  LevelChunk.EntityCreationType creationType,
 								  CallbackInfoReturnable<BlockEntity> cir) {
-		if (level.isClientSide && ThreadUtil.isOnParticleThread()) {
+		if (ThreadUtil.isOnParticleThread()) {
 			cir.setReturnValue(blockEntities.get(pos));
 		}
 	}

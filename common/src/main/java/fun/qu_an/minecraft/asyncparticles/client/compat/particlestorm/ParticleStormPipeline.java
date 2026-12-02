@@ -186,7 +186,7 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 	@Override
 	public void prepareGlCompute(Context context, Camera camera, float partialTicks, Vec3 snapshotCameraPos,
 								int particleCount, int transformFeedback, int targetBuffer) {
-		ParticleStormShader.INSTANCE.setup(context.renderCameraOnly, camera, partialTicks, snapshotCameraPos);
+		ParticleStormShader.getInstance().setup(context.renderCameraOnly, camera, partialTicks, snapshotCameraPos);
 		if (transformFeedback == 0) {
 			long particleBytes = 4L * IDENTITY_PARTICLE.getVertexSize();
 			Backends.glTf.glBindTransformFeedbackBufferRange(0, 0, targetBuffer, 0L, particleCount * particleBytes);

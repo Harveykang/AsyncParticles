@@ -119,7 +119,7 @@ public class Backends {
 	}
 
 	public static void init() {
-		if (isGl()) {
+		if (isGl() && glTf.isSupported()) {
 			ParticleTransformFeedbackShader.init();
 			if (ParticleStormEarlyCompat.AVAILABLE) {
 				ParticleStormShader.init();

@@ -1,5 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.off_thread_access;
 
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.AsyncReadArrayList;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.RealThreadLocalRandomSource;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
@@ -12,8 +13,6 @@ import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
-import net.minecraft.world.level.levelgen.RandomSupport;
-import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.level.storage.WritableLevelData;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -53,6 +52,7 @@ public abstract class MixinClientLevel extends Level {
 					this.addEntity(entity);
 				}
 			});
+			Diagnostic.onWorkerEntityLifecycle();
 		}
 	}
 
@@ -61,6 +61,7 @@ public abstract class MixinClientLevel extends Level {
 		if (ThreadUtil.isOnParticleThread()) {
 			ci.cancel();
 			ThreadUtil.enqueueClientTask(() -> this.removeEntity(id, removalReason));
+			Diagnostic.onWorkerEntityLifecycle();
 		}
 	}
 

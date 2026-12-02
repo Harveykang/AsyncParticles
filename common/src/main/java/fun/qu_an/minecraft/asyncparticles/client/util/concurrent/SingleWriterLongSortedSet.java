@@ -4,14 +4,19 @@ import it.unimi.dsi.fastutil.longs.AbstractLongSortedSet;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongBidirectionalIterator;
 import it.unimi.dsi.fastutil.longs.LongComparator;
+import it.unimi.dsi.fastutil.longs.LongComparators;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongIterators;
 import it.unimi.dsi.fastutil.longs.LongSortedSet;
 import it.unimi.dsi.fastutil.longs.LongSpliterator;
 import it.unimi.dsi.fastutil.longs.LongSpliterators;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
+import java.util.AbstractSet;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.SortedSet;
 import java.util.Spliterator;
 import java.util.function.BooleanSupplier;
 
@@ -19,17 +24,16 @@ import java.util.function.BooleanSupplier;
  * Sorted in natural order based on the {@code long} symbol, it supports write-only operations and weakly consistent reads.
  * All modifications (including those made via views and iterators) are performed by the writing thread.
  * When transferring write permissions, a happens-before relationship must be established externally.
- * Range views inherit the deletion permission rules of the root collection’s iterators; by default,
- * only the thread that created the collection is allowed to delete entries.
  * Each iterator is limited to use by a single thread and may still hold deleted entries. Once the write thread stops modifying the data,
  * newly initiated reads and traversals will see the accurate content.
  *
  * <p> A compressed binary prefix tree provides an index for an ordered bidirectional linked list of leaf nodes.
  * Traversing each path downward, the positions of the branch bits strictly decrease; paths that have left the tree also satisfy this condition.
  * Read threads do not need to retry, assist write threads, or wait for tree rotations. Keys and split points are immutable;
- * mutable links are written with `release` semantics and read with `volatile` semantics.
  */
 public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
+	private static final int SPLITERATOR_CHARACTERISTICS = Spliterator.DISTINCT | Spliterator.ORDERED | Spliterator.SORTED
+		| Spliterator.NONNULL | Spliterator.CONCURRENT;
 	private static final VarHandle TREE, FIRST, LAST, COUNT, LEFT, RIGHT, PREVIOUS, NEXT;
 
 	static {
@@ -55,7 +59,7 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 	private final long lower;
 	private final long upper;
 
-	// 这些字段只在根集合中使用
+	// Only the root set uses these fields.
 	private volatile Node tree;
 	private volatile Leaf first;
 	private volatile Leaf last;
@@ -121,8 +125,8 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 		}
 		Branch parent = null;
 		while (node instanceof Branch branch) {
-			// 子树中的所有键在当前分支位以上具有相同的前缀。
-			// 如果新键在更高位就出现分歧，应在此处接入新分支。
+			// All keys in the subtree share the same prefix above the current branching bit.
+			// If the new key differs at a higher bit, insert the new branch here.
 			if (((key ^ branch.split) >>> 1 >>> branch.bit) != 0) {
 				break;
 			}
@@ -136,8 +140,7 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 		}
 		int bit = 63 - Long.numberOfLeadingZeros(different);
 
-		// 翻转符号位后按无符号位序计算分割点，再将符号位翻回。
-		long split = (((key ^ Long.MIN_VALUE) & (-1L << bit)) | (1L << bit)) ^ Long.MIN_VALUE;
+		long split = Math.max(key, reference) & (-1L << bit);
 		boolean onLeft = key < split;
 		Leaf before;
 		Leaf after;
@@ -203,7 +206,7 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 		} else {
 			PREVIOUS.setRelease(after, before);
 		}
-		// 旧游标仍可能经过这个叶节点，因此不能复用节点或清除其链接。
+		// An existing cursor may still visit this leaf. Keep the node and its links intact.
 		COUNT.setRelease(this, count - 1);
 		return true;
 	}
@@ -224,7 +227,7 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 		return (Leaf) node;
 	}
 
-	/** 沿指定方向查找最近的键，无需沿叶节点链表遍历。 */
+	/** Finds the nearest key in the given direction without traversing the leaf list. */
 	private Leaf seek(long key, boolean forwards, boolean inclusive) {
 		Node node = root.tree;
 		if (node == null) {
@@ -341,6 +344,9 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 		if (hasUpper && to > upper) {
 			to = upper;
 		}
+		if (hasLower && hasUpper && from == lower && to == upper) {
+			return this;
+		}
 		return new SingleWriterLongSortedSet(root, true, from, true, to);
 	}
 
@@ -351,10 +357,8 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 
 	@Override
 	public LongSpliterator spliterator() {
-		// 弱一致遍历无法保证实际访问数等于 size()，范围视图也是如此。
-		return LongSpliterators.asSpliteratorFromSortedUnknownSize(iterator(),
-			Spliterator.DISTINCT | Spliterator.ORDERED | Spliterator.SORTED
-				| Spliterator.NONNULL | Spliterator.CONCURRENT, null);
+		// A weakly consistent traversal may visit a different number of keys than size() reports, including in range views.
+		return LongSpliterators.asSpliteratorFromSortedUnknownSize(iterator(), SPLITERATOR_CHARACTERISTICS, null);
 	}
 
 	@Override
@@ -368,25 +372,21 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 		return new SetIterator(bounded(seek(from, false, true)), bounded(seek(from, true, false)));
 	}
 
-	// 继承的数组转换方法可能先按当时的大小分配数组，随后才发生并发删除。
-	// 仅在显式转换为数组时，才用独立缓冲区收集实际遍历到的元素。
+	// The inherited array conversion methods can allocate from size() before a concurrent removal.
+	// When converting to an array, collect the keys actually visited in a separate buffer.
 	@Override
 	public long[] toLongArray() {
-		return new LongArrayList(iterator()).toLongArray();
+		return LongIterators.unwrap(iterator());
 	}
 
 	@Override
 	public long[] toArray(long[] array) {
-		if (array == null) {
-			return toLongArray();
+		long[] actual = toLongArray();
+		if (array == null || array.length < actual.length) {
+			return actual;
 		}
-		return new LongArrayList(iterator()).toArray(array);
-	}
-
-	@Deprecated
-	@Override
-	public long[] toLongArray(long[] array) {
-		return toArray(array);
+		System.arraycopy(actual, 0, array, 0, actual.length);
+		return array;
 	}
 
 	@Override
@@ -419,6 +419,223 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 			result.append(iterator.nextLong());
 		}
 		return result.append('}').toString();
+	}
+
+	/*
+	 * Preserve fastutil's method delegation.
+	 */
+	@Deprecated
+	@Override
+	public long[] toLongArray(long[] array) {
+		return toArray(array);
+	}
+
+	@Deprecated
+	@Override
+	public boolean add(Long key) {
+		return add(key.longValue());
+	}
+
+	@Deprecated
+	@Override
+	public boolean contains(Object key) {
+		return key != null && contains(((Long) key).longValue());
+	}
+
+	@Deprecated
+	@Override
+	public boolean remove(Object key) {
+		return key != null && rem(((Long) key).longValue());
+	}
+
+	@Deprecated
+	@Override
+	public boolean rem(long key) {
+		return remove(key);
+	}
+
+	@Deprecated
+	@Override
+	public LongSortedSet subSet(Long from, Long to) {
+		return subSet(from.longValue(), to.longValue());
+	}
+
+	@Deprecated
+	@Override
+	public LongSortedSet headSet(Long to) {
+		return headSet(to.longValue());
+	}
+
+	@Deprecated
+	@Override
+	public LongSortedSet tailSet(Long from) {
+		return tailSet(from.longValue());
+	}
+
+	@Deprecated
+	@Override
+	public Long first() {
+		return firstLong();
+	}
+
+	@Deprecated
+	@Override
+	public Long last() {
+		return lastLong();
+	}
+
+	@Override
+	public LongIterator longIterator() {
+		return iterator();
+	}
+
+	@Override
+	public LongSpliterator longSpliterator() {
+		return spliterator();
+	}
+
+	@Override
+	public SortedSet<Long> reversed() {
+		return new Reversed(null, null);
+	}
+
+	private final class Reversed extends AbstractSet<Long> implements SortedSet<Long> {
+		// Descending bounds are (to, from] in ascending order.
+		private final Long from;
+		private final Long to;
+		private final SingleWriterLongSortedSet ascending;
+
+		private Reversed(Long from, Long to) {
+			this.from = from;
+			this.to = to;
+			if (from == null && to == null) {
+				ascending = SingleWriterLongSortedSet.this;
+				return;
+			}
+
+			long lo = hasLower ? lower : Long.MIN_VALUE;
+			long hi = hasUpper ? upper : Long.MAX_VALUE;
+			boolean boundedAbove = hasUpper;
+			if (from != null && from != Long.MAX_VALUE) {
+				hi = Math.min(hi, from + 1);
+				boundedAbove = true;
+			}
+			if (to != null) {
+				if (to == Long.MAX_VALUE) {
+					lo = Long.MAX_VALUE;
+					boundedAbove = true;
+				} else {
+					lo = Math.max(lo, to + 1);
+				}
+			}
+			ascending = new SingleWriterLongSortedSet(root, hasLower || to != null, Math.min(lo, hi), boundedAbove, hi);
+		}
+
+		private void checkEndpoint(long key, boolean inclusive) {
+			if ((hasLower && key < lower) || (hasUpper && (inclusive ? key >= upper : key > upper))
+				|| (from != null && key > from) || (to != null && (inclusive ? key <= to : key < to))) {
+				throw new IllegalArgumentException("Key outside range: " + key);
+			}
+		}
+
+		@Override
+		public SortedSet<Long> subSet(Long from, Long to) {
+			if (from < to) {
+				throw new IllegalArgumentException("Reversed range");
+			}
+			checkEndpoint(from, true);
+			checkEndpoint(to, false);
+			return new Reversed(from, to);
+		}
+
+		@Override
+		public SortedSet<Long> headSet(Long to) {
+			checkEndpoint(to, false);
+			return new Reversed(from, to);
+		}
+
+		@Override
+		public SortedSet<Long> tailSet(Long from) {
+			checkEndpoint(from, true);
+			return new Reversed(from, to);
+		}
+
+		@Override
+		public SortedSet<Long> reversed() {
+			return ascending;
+		}
+
+		@Override
+		public LongIterator iterator() {
+			return new LongIterator() {
+				private final SetIterator cursor = ascending.new SetIterator(ascending.lastLeaf(), null);
+
+				@Override
+				public boolean hasNext() {
+					return cursor.hasPrevious();
+				}
+
+				@Override
+				public long nextLong() {
+					return cursor.previousLong();
+				}
+
+				@Override
+				public void remove() {
+					cursor.remove();
+				}
+			};
+		}
+
+		@Override
+		public LongSpliterator spliterator() {
+			return LongSpliterators.asSpliteratorFromSortedUnknownSize(iterator(), SPLITERATOR_CHARACTERISTICS, comparator());
+		}
+
+		@Override
+		public LongComparator comparator() {
+			return LongComparators.OPPOSITE_COMPARATOR;
+		}
+
+		@Override
+		public Long first() {
+			return ascending.lastLong();
+		}
+
+		@Override
+		public Long last() {
+			return ascending.firstLong();
+		}
+
+		@Override
+		public int size() {
+			return ascending.size();
+		}
+
+		@Override
+		public boolean isEmpty() {
+			return ascending.isEmpty();
+		}
+
+		@Override
+		public boolean add(Long key) {
+			return ascending.add(key.longValue());
+		}
+
+		@Override
+		public boolean contains(Object key) {
+			return ascending.contains(key);
+		}
+
+		@Override
+		public boolean remove(Object key) {
+			return ascending.remove(key);
+		}
+
+		@Override
+		public void clear() {
+			ascending.clear();
+		}
 	}
 
 	private final class SetIterator implements LongBidirectionalIterator {
@@ -494,7 +711,7 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 		private Branch(int bit, long split, Node left, Node right) {
 			this.bit = bit;
 			this.split = split;
-			// 先以普通写初始化这些字段，再发布新分支。
+			// Initialize the fields with plain stores before publishing the new branch.
 			LEFT.set(this, left);
 			RIGHT.set(this, right);
 		}
@@ -507,7 +724,7 @@ public final class SingleWriterLongSortedSet extends AbstractLongSortedSet {
 
 		private Leaf(long key, Leaf previous, Leaf next) {
 			this.key = key;
-			// 先以普通写初始化这些字段，再发布新叶节点。
+			// Initialize the fields with plain stores before publishing the new leaf.
 			PREVIOUS.set(this, previous);
 			NEXT.set(this, next);
 		}

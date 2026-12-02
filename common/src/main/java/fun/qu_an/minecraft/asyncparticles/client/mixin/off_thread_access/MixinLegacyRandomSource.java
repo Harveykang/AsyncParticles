@@ -1,7 +1,9 @@
-package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
+package fun.qu_an.minecraft.asyncparticles.client.mixin.off_thread_access;
 
-import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.levelgen.MarsagliaPolarGaussian;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -18,21 +20,34 @@ public class MixinLegacyRandomSource {
 	@Final
 	private AtomicLong seed;
 
+	@Shadow
+	@Final
+	private MarsagliaPolarGaussian gaussianSource;
+
 	@Inject(method = "setSeed", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ThreadingDetector;makeThreadingException(Ljava/lang/String;Ljava/lang/Thread;)Lnet/minecraft/ReportedException;"),
 		cancellable = true)
 	public void safeify(long seed, CallbackInfo ci) {
-		if (ConfigHelper.isSafeLegacyRandomSource()) {
-			this.seed.accumulateAndGet(0L, (prev, l1) -> (prev ^ 25214903917L) & 281474976710655L);
-			ci.cancel();
+		if (ThreadUtil.isOnMainThread()) {
+			this.seed.set((seed ^ 25214903917L) & 281474976710655L);
+			this.gaussianSource.reset();
+		} else if (!ThreadUtil.isOnParticleThread()) {
+			return;
+		} else {
+			Diagnostic.onWorkerLegacyRandomAccess();
 		}
+		ci.cancel();
 	}
 
 	@Inject(method = "next", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ThreadingDetector;makeThreadingException(Ljava/lang/String;Ljava/lang/Thread;)Lnet/minecraft/ReportedException;"),
 		cancellable = true)
 	public void safeify(int size, CallbackInfoReturnable<Integer> cir) {
-		if (ConfigHelper.isSafeLegacyRandomSource()) {
-			long l = this.seed.accumulateAndGet(0L, (prev, l1) -> prev * 25214903917L + 11L & 281474976710655L);
-			cir.setReturnValue((int) (l >> 48 - size));
+		if (!ThreadUtil.isOnMainThread()) {
+			if (!ThreadUtil.isOnParticleThread()) {
+				return;
+			}
+			Diagnostic.onWorkerLegacyRandomAccess();
 		}
+		long nextSeed = this.seed.updateAndGet(prev -> (prev * 25214903917L + 11L) & 281474976710655L);
+		cir.setReturnValue((int) (nextSeed >>> (48 - size)));
 	}
 }

@@ -8,6 +8,7 @@ import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticleRenderer;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ParticleBufferCapacity;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.GlTfParticleRenderer;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.MappingFailure;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.vulkan.VkCompParticleRenderer;
@@ -99,17 +100,14 @@ public class ParticleStormCompat {
 			sourceLevel = null;
 			return;
 		}
-		int nextCapacity = Math.max(256, capacity);
-		while (nextCapacity < required) {
-			nextCapacity *= 2;
-		}
+		int nextCapacity = Math.max(capacity, ParticleBufferCapacity.roundUp(Math.max(256, required)));
 		if (renderer == null) {
 			ParticleStormPipeline strategy = new ParticleStormPipeline();
 			renderer = Backends.isVk()
 				? new VkCompParticleRenderer<>(nextCapacity, strategy)
 				: new GlTfParticleRenderer<>(nextCapacity, strategy);
 		} else if (nextCapacity != capacity) {
-			renderer.resize(nextCapacity);
+			renderer.resize(nextCapacity, false);
 		}
 		capacity = nextCapacity;
 		try {

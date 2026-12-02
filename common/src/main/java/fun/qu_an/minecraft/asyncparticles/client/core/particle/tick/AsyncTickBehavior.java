@@ -26,11 +26,11 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.*;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.TickRateManager;
 import net.minecraft.world.entity.Entity;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
-import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import oshi.SystemInfo;
 import oshi.hardware.CentralProcessor;
 
@@ -149,17 +149,25 @@ public class AsyncTickBehavior {
 	public void preTick(boolean isTailTick) {
 		tickTaskHelper.waitForCompletion(exceptionHandler::tickExceptionally);
 		this.isTailTick = isTailTick;
-		if (ConfigHelper.isAsyncParticleTick()) {
-			if (!LevelBundle.isLevelRunning()) {
-				return;
+		if (!LevelBundle.isLevelRunning()) {
+			return;
+		}
+		TickRateManager tickRate = Minecraft.getInstance().level.tickRateManager();
+		boolean frozen = tickRate.isFrozen();
+		if (frozen && !tickRate.isSteppingForward()) {
+			// Before Minecraft.tick(), runsNormally() still describes the previous tick.
+			if (tickRate.runsNormally() && ConfigHelper.isGpuParticles()) {
+				GpuParticleBehavior.getInstance().publishFrozenSnapshot();
 			}
-			if (ConfigHelper.getParticleCleanupStrategy() == ParticleCleanupStrategy.PARALLEL_WITH_TICK) {
-				if (cleanupTaskHelper.isRunning()) {
-					cleanupTaskHelper.waitForCompletion(ExceptionUtil::toThrowDirectly);
-				}
-				prepareCleanupTasks(cleanupTaskHelper);
-				cleanupTaskHelper.submitAll();
+			return;
+		}
+		this.isTailTick = isTailTick || frozen;
+		if (ConfigHelper.isAsyncParticleTick() && ConfigHelper.getParticleCleanupStrategy() == ParticleCleanupStrategy.PARALLEL_WITH_TICK) {
+			if (cleanupTaskHelper.isRunning()) {
+				cleanupTaskHelper.waitForCompletion(ExceptionUtil::toThrowDirectly);
 			}
+			prepareCleanupTasks(cleanupTaskHelper);
+			cleanupTaskHelper.submitAll();
 		}
 	}
 
@@ -226,13 +234,15 @@ public class AsyncTickBehavior {
 		ParticleEngineAddon particleEngineAddon = (ParticleEngineAddon) mc.particleEngine;
 		// Will not add particles until addDefers(), and make sure switch to tick queue for next tick.
 		particleEngineAddon.asyncparticles$switchToTickQueue();
-		if (!levelRunning || !isTailTick()) {
+		boolean worldTicked = levelRunning && level.tickRateManager().runsNormally();
+		if (!levelRunning || (worldTicked && !isTailTick())) {
 			particleEngineAddon.asyncparticles$discardParticlesToAdd();
 			if (!levelAvailable) {
 				tickTaskHelper.disposeTasks();
 				return;
 			}
-		} else {
+		}
+		if (worldTicked && isTailTick()) {
 			tryDebug();
 			tickTaskHelper.groupTasks(false);
 			if (ConfigHelper.isAsyncParticleTick()) {
@@ -368,7 +378,7 @@ public class AsyncTickBehavior {
 	public boolean shouldSync(Particle particle) {
 		return syncParticleTypes.contains(((ParticleAddon) particle).asyncparticles$getRealClass())
 			|| DevRuntimeDebug.isSyncAllParticles()
-			|| (ModListHelper.PARTICLE_STORM_LOADED && particle instanceof IMolangParticleInstance)
+			|| (ModListHelper.PARTICLE_STORM_LOADED && ParticleStormEarlyCompat.shouldSync(particle))
 			|| (ModListHelper.POLYTONE_LOADED && PolytoneCompat.shouldSync(particle));
 	}
 

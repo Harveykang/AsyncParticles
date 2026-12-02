@@ -21,7 +21,8 @@ public class MixinGlStateManager {
 	private static void deleteTextures(int[] is, CallbackInfo ci) {
 		if (ThreadUtil.isOnParticleThread()) {
 			ci.cancel();
-			ThreadUtil.enqueueClientTask(() -> GlStateManager._deleteTextures(is));
+			int[] textures = is.clone();
+			ThreadUtil.enqueueClientTask(() -> GlStateManager._deleteTextures(textures));
 		}
 	}
 }

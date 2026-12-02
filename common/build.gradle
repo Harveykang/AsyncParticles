@@ -99,7 +99,7 @@ dependencies {
     modCompileOnly "maven.modrinth:figura:0.1.5+1.21.1"
 
     /* Sable */
-    modApi "dev.ryanhcode.sable:sable-common-$minecraft_version:2.0.6"
+    modCompileOnly "dev.ryanhcode.sable:sable-common-$minecraft_version:2.0.6"
 
     /* Particle Interactions */
     modCompileOnly "maven.modrinth:particle-interactions:0.4.1-patch.1"

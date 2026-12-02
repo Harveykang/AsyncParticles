@@ -125,7 +125,10 @@ public class ParticleHelper {
 
 	public static void tickGpuParticles(Runnable tickRunnable) {
 		GPU_PARTICLE_PHASE.set(true);
-		tickRunnable.run();
-		GPU_PARTICLE_PHASE.set(false);
+		try {
+			tickRunnable.run();
+		} finally {
+			GPU_PARTICLE_PHASE.set(false);
+		}
 	}
 }

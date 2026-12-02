@@ -5,7 +5,6 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.EntityStorageHelper;
-import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.longs.LongSets;
 import net.minecraft.util.AbortableIterationConsumer;
@@ -16,11 +15,9 @@ import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 import java.util.Collections;
 import java.util.function.Function;
-import java.util.function.LongFunction;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
@@ -64,21 +61,15 @@ public class MixinEntitySectionStorage_SafeEntityAccess_Off<T extends EntityAcce
 		return EntityStorageHelper.isReadBlocked() ? LongStream.empty() : original.call(chunk);
 	}
 
-	// A stream opened on the owner can be consumed on a particle thread after its IDs were buffered.
-	@ModifyArg(method = "getExistingSectionsInChunk", at = @At(value = "INVOKE", remap = false,
-		target = "Ljava/util/stream/LongStream;mapToObj(Ljava/util/function/LongFunction;)Ljava/util/stream/Stream;"), index = 0)
-	private LongFunction<EntitySection<T>> onStreamLookup(LongFunction<EntitySection<T>> lookup) {
-		return ThreadUtil.isOnClientTickThread()
-			? (key -> EntityStorageHelper.isReadBlocked() ? null : lookup.apply(key)) : lookup;
+	@WrapMethod(method = "getExistingSectionsInChunk")
+	private Stream<EntitySection<T>> onGetSections(long chunk, Operation<Stream<EntitySection<T>>> original) {
+		return EntityStorageHelper.isReadBlocked() ? Stream.empty() : original.call(chunk);
 	}
 
 	@Dynamic
 	@WrapMethod(method = "lithium$IterateEntitiesInTrackedSections()Ljava/lang/Iterable;", remap = false, require = 0, expect = 0)
 	private Iterable<T> onTrackedEntities(Operation<Iterable<T>> original) {
-		if (!ThreadUtil.isOnClientTickThread()) {
-			return original.call();
-		}
-		return EntityStorageHelper.isReadBlocked() ? Collections.emptyList() : EntityStorageHelper.guardReads(original.call());
+		return EntityStorageHelper.isReadBlocked() ? Collections.emptyList() : original.call();
 	}
 
 	@Dynamic
@@ -88,9 +79,6 @@ public class MixinEntitySectionStorage_SafeEntityAccess_Off<T extends EntityAcce
 	)
 	@ModifyReturnValue(method = "@MixinSquared:Handler", at = @At("RETURN"), remap = false, require = 0, expect = 0)
 	private Stream<EntitySection<T>> onGetExistingSections(Stream<EntitySection<T>> sections) {
-		if (!ThreadUtil.isOnClientTickThread()) {
-			return sections;
-		}
-		return ThreadUtil.isOnMainThread() ? sections.takeWhile(section -> !EntityStorageHelper.isReadBlocked()) : Stream.empty();
+		return EntityStorageHelper.isReadBlocked() ? Stream.empty() : sections;
 	}
 }

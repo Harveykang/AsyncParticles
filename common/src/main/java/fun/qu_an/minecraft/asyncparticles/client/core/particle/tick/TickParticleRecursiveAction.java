@@ -33,9 +33,13 @@ public class TickParticleRecursiveAction<T extends Particle> extends RecursiveAc
 	public void compute() {
 		Spliterator<T> sub;
 		if (spliterator.estimateSize() > 192 && depth < MAX_DEPTH && (sub = spliterator.trySplit()) != null) {
-			ForkJoinTask<Void> left = new TickParticleRecursiveAction<>(engine, sub, depth + 1, isGpu).fork();
 			ForkJoinTask<Void> right = new TickParticleRecursiveAction<>(engine, spliterator, depth + 1, isGpu).fork();
-			left.join();
+			try {
+				new TickParticleRecursiveAction<>(engine, sub, depth + 1, isGpu).compute();
+			} catch (Throwable failure) {
+				right.quietlyJoin();
+				throw failure;
+			}
 			right.join();
 		} else {
 			spliterator.forEachRemaining(particle -> {

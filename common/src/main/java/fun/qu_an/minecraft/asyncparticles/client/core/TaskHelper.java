@@ -156,14 +156,27 @@ public final class TaskHelper {
 		if (futures.isEmpty()) {
 			return;
 		}
-		for (ForkJoinTask<?> task : futures) {
-			try {
-				task.get();
-			} catch (InterruptedException | ExecutionException e) {
-				exceptionHandler.accept(e);
-			}
+		try {
+			awaitTasks(futures, exceptionHandler);
+		} finally {
+			futures.clear();
 		}
-		futures.clear();
+	}
+
+	private static void awaitTasks(List<ForkJoinTask<?>> futures, Consumer<Exception> exceptionHandler) {
+		try {
+			for (ForkJoinTask<?> task : futures) {
+				try {
+					task.get();
+				} catch (InterruptedException | ExecutionException e) {
+					task.quietlyJoin(); // An interrupted get can leave this task running.
+					exceptionHandler.accept(e);
+				}
+			}
+		} catch (Throwable failure) {
+			futures.forEach(ForkJoinTask::quietlyJoin);
+			throw failure;
+		}
 	}
 
 	public ForkJoinPool executor() {
@@ -230,16 +243,15 @@ public final class TaskHelper {
 		@Override
 		public void run() {
 			List<ForkJoinTask<?>> groupFutures = new ReferenceArrayList<>(tasks.size());
-			for (Runnable task : tasks) {
-				groupFutures.add(executor.submit(task));
-			}
-			for (ForkJoinTask<?> future : groupFutures) {
-				try {
-					future.get();
-				} catch (InterruptedException | ExecutionException e) {
-					exceptionHandler.accept(e);
+			try {
+				for (Runnable task : tasks) {
+					groupFutures.add(executor.submit(task));
 				}
+			} catch (Throwable failure) {
+				groupFutures.forEach(ForkJoinTask::quietlyJoin);
+				throw failure;
 			}
+			awaitTasks(groupFutures, exceptionHandler);
 		}
 	}
 

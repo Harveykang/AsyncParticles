@@ -1,0 +1,80 @@
+package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
+
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
+import org.jetbrains.annotations.Nullable;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.Map;
+import java.util.WeakHashMap;
+
+@Mixin(LegacyRandomSource.class)
+public class MixinLegacyRandomSource_SafeLegacyRandom_On {
+	@Unique
+	private static final ParticleThreadLocal<Map<LegacyRandomSource, SingleThreadedRandomSource>> asyncparticles$workerRandoms =
+		ParticleThreadLocal.withInitial(ThreadUtil::isOnMainThread, WeakHashMap::new);
+
+	@Unique
+	private long asyncparticles$workerSeed;
+
+	@Inject(method = "<init>", at = @At("RETURN"))
+	private void onConstruct(long seed, CallbackInfo ci) {
+		if (((Object) this).getClass() == LegacyRandomSource.class) {
+			asyncparticles$workerSeed = seed | Long.MIN_VALUE;
+		}
+	}
+
+	@Unique
+	@Nullable
+	private SingleThreadedRandomSource asyncparticles$getWorkerRandom() {
+		if (asyncparticles$workerSeed == 0) {
+			return null;
+		}
+		LegacyRandomSource source = (LegacyRandomSource) (Object) this;
+		Map<LegacyRandomSource, SingleThreadedRandomSource> randoms = asyncparticles$workerRandoms.getUnsafe();
+		SingleThreadedRandomSource random = randoms.get(source);
+		if (random == null) {
+			random = new SingleThreadedRandomSource(asyncparticles$workerSeed);
+			randoms.put(source, random);
+		}
+		return random;
+	}
+
+	@Inject(method = "setSeed", at = @At("HEAD"), cancellable = true, order = 500)
+	private void setWorkerSeed(long seed, CallbackInfo ci) {
+		if (ThreadUtil.isOnParticleThread()) {
+			SingleThreadedRandomSource random = asyncparticles$getWorkerRandom();
+			if (random != null) {
+				random.setSeed(seed);
+				ci.cancel();
+			}
+		}
+	}
+
+	@Inject(method = "next", at = @At("HEAD"), cancellable = true, order = 500)
+	private void nextOnWorker(int bits, CallbackInfoReturnable<Integer> cir) {
+		if (ThreadUtil.isOnParticleThread()) {
+			SingleThreadedRandomSource random = asyncparticles$getWorkerRandom();
+			if (random != null) {
+				cir.setReturnValue(random.next(bits));
+			}
+		}
+	}
+
+	@Inject(method = "nextGaussian", at = @At("HEAD"), cancellable = true, order = 500)
+	private void nextGaussianOnWorker(CallbackInfoReturnable<Double> cir) {
+		if (ThreadUtil.isOnParticleThread()) {
+			SingleThreadedRandomSource random = asyncparticles$getWorkerRandom();
+			if (random != null) {
+				cir.setReturnValue(random.nextGaussian());
+			}
+		}
+	}
+}

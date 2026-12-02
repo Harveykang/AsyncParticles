@@ -1,11 +1,13 @@
 package fun.qu_an.minecraft.asyncparticles.client.util.concurrent;
 
+import it.unimi.dsi.fastutil.HashCommon;
 import org.jetbrains.annotations.NotNull;
 
 import java.lang.reflect.Array;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -13,15 +15,19 @@ import java.util.function.Predicate;
  * This queue is designed to be iteration-safe.
  * It does not allow the same object to be adjacent elements, which can cause issues with iteration.
  * The iteration-safe guarantees are only valid in our use cases.
+ * Eviction callbacks may offer into this queue. Bulk removal appends those entries after compaction.
+ * Predicates are read-only, and parallel eviction callbacks still share the single-writer constraint.
  */
 public class IterationSafeEvictingQueue<E> implements Queue<E> {
-	public static final int MAX_CAPACITY = Integer.MIN_VALUE >>> 1;
+	public static final int MAX_CAPACITY = 1 << 30;
 	protected Object[] queue;
 	protected final int maxCapacity;
 	protected final int maxCapacityPowerOfTwo;
 	protected final Consumer<E> onEvict;
 	protected int head;
 	protected int size;
+	// Null outside removal. The first reentrant offer replaces the empty marker with a mutable list.
+	private List<E> pendingOffers;
 
 	/**
 	 * @apiNote This queue does not allow the same object to be adjacent elements, which can cause issues with iteration.
@@ -35,12 +41,12 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 	 * @apiNote This queue does not allow the same object to be adjacent elements, which can cause issues with iteration.
 	 */
 	public IterationSafeEvictingQueue(int initialCapacity, int maxCapacity, Consumer<E> onEvict) {
-		if (initialCapacity < 0 || maxCapacity <= 0 || initialCapacity > maxCapacity) {
+		if (initialCapacity < 0 || maxCapacity <= 0 || maxCapacity > MAX_CAPACITY || initialCapacity > maxCapacity) {
 			throw new IllegalArgumentException("Invalid capacities, initialCapacity: " + initialCapacity + ", maxCapacity: " + maxCapacity);
 		}
-		this.queue = new Object[roundUpToPowerOfTwo(Math.max(8, initialCapacity))];
+		this.queue = new Object[HashCommon.nextPowerOfTwo(Math.max(8, initialCapacity))];
 		this.maxCapacity = maxCapacity;
-		this.maxCapacityPowerOfTwo = roundUpToPowerOfTwo(maxCapacity);
+		this.maxCapacityPowerOfTwo = HashCommon.nextPowerOfTwo(maxCapacity);
 		this.onEvict = onEvict;
 		this.head = 0;
 		this.size = 0;
@@ -63,12 +69,19 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 	@Override
 	public boolean offer(E item) {
 		Objects.requireNonNull(item, "Item cannot be null");
+		if (pendingOffers != null) {
+			if (pendingOffers.isEmpty()) {
+				pendingOffers = new ArrayList<>();
+			}
+			pendingOffers.add(item);
+			return true;
+		}
 		while (size >= maxCapacity) {
 			onEvict.accept(removeHead());
 		}
 		Object[] q = queue;
-		if (size == q.length) {
-			q = resize(q.length << 1);
+		if (size >= q.length) {
+			q = grow(q);
 		}
 		q[(head + size) & (q.length - 1)] = item;
 		size++;
@@ -95,27 +108,11 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 	}
 
 	@Override
-	@SuppressWarnings({"unchecked"})
+	@SuppressWarnings("unchecked")
 	public E peek() {
-		if (size == 0) {
-			return null;
-		}
-		Object o;
-		// thread safety
-		while (true) {
-			Object[] queue = this.queue;
-			int head = this.head;
-			if (head >= queue.length) {
-				Thread.yield();
-				continue;
-			}
-			if ((o = queue[head]) != null) {
-				return (E) o;
-			}
-			if (size == 0) {
-				return null;
-			}
-		}
+		Object[] ring = queue;
+		int head = this.head;
+		return head < ring.length ? (E) ring[head] : null;
 	}
 
 	@Override
@@ -216,22 +213,16 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 		}
 	}
 
-	private Object[] resize(int newCapacity) {
+	private Object[] grow(Object[] fullRing) {
+		int newCapacity = fullRing.length << 1;
 		if (newCapacity > this.maxCapacityPowerOfTwo) {
 			throw new IllegalStateException("Cannot increase capacity beyond max capacity " + maxCapacityPowerOfTwo + " : " + newCapacity);
 		}
-		Object[] q = this.queue;
 		int head = this.head;
-		int tail = head + this.size;
-		int capacity = q.length;
+		int first = fullRing.length - head;
 		Object[] a = new Object[newCapacity];
-		if (tail <= capacity) {
-			System.arraycopy(q, head, a, head, this.size);
-		} else {
-			int l = capacity - head;
-			System.arraycopy(q, head, a, 0, l);
-			System.arraycopy(q, 0, a, l, tail - capacity);
-		}
+		System.arraycopy(fullRing, head, a, 0, first);
+		System.arraycopy(fullRing, 0, a, first, head);
 		this.queue = a;
 		this.head = 0;
 		return a;
@@ -243,13 +234,13 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 
 	@Override
 	public @NotNull Iterator<E> iterator() {
-		return new anIterator();
+		return new QueueIterator();
 	}
 
-	private class anIterator implements Iterator<E> {
+	class QueueIterator implements Iterator<E> {
 		protected final Object[] a = queue;
-		protected final int mask = a.length - 1;
-		protected final int head = Math.min(mask, IterationSafeEvictingQueue.this.head);
+		protected int lastReturnedIndex;
+		protected final int head = Math.min(a.length - 1, IterationSafeEvictingQueue.this.head);
 		protected int tail = Math.min(a.length, IterationSafeEvictingQueue.this.size) + head;
 		protected int cursor = head;
 		protected Object curr;
@@ -262,7 +253,7 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 			}
 			final Object e = curr;
 			while (cursor < tail) {
-				Object candidate = a[cursor++ & mask];
+				Object candidate = a[cursor++ & (a.length - 1)];
 				if (candidate != null && candidate != e) {
 					next = candidate;
 					return true;
@@ -279,6 +270,7 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 			}
 			Object next = this.next;
 			this.next = null;
+			lastReturnedIndex = cursor - 1;
 			return (E) (curr = next);
 		}
 
@@ -290,14 +282,11 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 			if (curr == null) {
 				throw new IllegalStateException();
 			}
-			int i = cursor - 1;
-			while (i >= head && a[i & mask] != curr) {
-				--i;
+			if (a != queue || head != IterationSafeEvictingQueue.this.head || tail - head != size
+				|| a[lastReturnedIndex & (a.length - 1)] != curr) {
+				throw new ConcurrentModificationException();
 			}
-			if (i < 0) {
-				throw new IllegalStateException();
-			}
-			IterationSafeEvictingQueue.this.removeIndex(a, i, tail);
+			IterationSafeEvictingQueue.this.removeIndex(a, lastReturnedIndex, tail);
 			tail--;
 			cursor--;
 			curr = null;
@@ -367,32 +356,34 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 			return;
 		}
 		long[] matches = new long[Math.ceilDiv(count, Long.SIZE)];
+		beginRemoval();
 		try {
-			markMatches(filter, parallelEvicting, threads, executor, matches, count);
-		} finally {
-			if (parallelEvicting) {
+			try {
+				markMatches(filter, parallelEvicting, threads, executor, matches, count);
+			} finally {
 				// Workers already notified these evictions, including any callback that threw.
-				removeMarked(matches, false);
+				removeMarked(matches, !parallelEvicting);
 			}
+		} catch (Throwable failure) {
+			endRemoval(failure);
+			throw failure;
 		}
-		if (!parallelEvicting) {
-			removeMarked(matches, true);
-		}
+		endRemoval(null);
 	}
 
 	private void markMatches(Predicate<? super E> filter, boolean parallelEvicting, int threads,
 							 ExecutorService executor, long[] matches, int count) {
-		int wordsPerTask = Math.ceilDiv(matches.length, threads);
-		List<CompletableFuture<Void>> workers = new ArrayList<>(Math.ceilDiv(matches.length, wordsPerTask));
 		Object[] ring = queue;
 		int mask = ring.length - 1;
 		int start = head;
+		int wordsPerTask = Math.ceilDiv(matches.length, threads);
+		List<ForkJoinTask<?>> workers = new ArrayList<>(Math.ceilDiv(matches.length, wordsPerTask));
 		try {
-			// Each worker owns whole words, so marking a match needs no synchronization.
 			for (int word = 0; word < matches.length; word += wordsPerTask) {
 				int from = word * Long.SIZE;
 				int to = (int) Math.min(count, ((long) word + wordsPerTask) * Long.SIZE);
-				workers.add(CompletableFuture.runAsync(() -> {
+				ForkJoinTask<?> worker = ForkJoinTask.adapt(() -> {
+					// Each worker owns whole words of the removal bitmap.
 					for (int i = from; i < to; ++i) {
 						@SuppressWarnings("unchecked")
 						E value = (E) ring[(start + i) & mask];
@@ -403,47 +394,105 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 							}
 						}
 					}
-				}, executor));
+				});
+				if (executor instanceof ForkJoinPool pool) {
+					pool.execute(worker);
+				} else {
+					executor.execute(worker::quietlyInvoke);
+				}
+				workers.add(worker);
 			}
-		} finally {
-			// Submitted workers must finish even if another submission or a callback fails.
-			CompletableFuture.allOf(workers.toArray(CompletableFuture<?>[]::new)).join();
+			// A cleanup worker in this pool can help run the specific task it joins.
+			workers.forEach(ForkJoinTask::join);
+		} catch (Throwable failure) {
+			workers.forEach(ForkJoinTask::quietlyJoin);
+			throw failure;
 		}
 	}
 
 	@Override
-	@SuppressWarnings("unchecked")
 	public boolean removeIf(@NotNull Predicate<? super E> filter) {
 		Objects.requireNonNull(filter);
 		Object[] ring = queue;
-		int mask = ring.length - 1;
 		int end = head + size;
-		int first = head;
-		while (first < end && !filter.test((E) ring[first & mask])) {
-			++first;
+		int limit = Math.min(end, ring.length);
+		int first = firstMatch(filter, ring, head, limit);
+		if (first == limit) {
+			if (end == limit) {
+				return false;
+			}
+			first = ring.length + firstMatch(filter, ring, 0, end - ring.length);
+			if (first == end) {
+				return false;
+			}
 		}
-		if (first == end) {
-			return false;
+		beginRemoval();
+		try {
+			removeMatchingTail(filter, ring, first, end);
+		} catch (Throwable failure) {
+			endRemoval(failure);
+			throw failure;
 		}
+		endRemoval(null);
+		return true;
+	}
 
+	private void beginRemoval() {
+		if (pendingOffers != null) {
+			throw new ConcurrentModificationException();
+		}
+		pendingOffers = Collections.emptyList();
+	}
+
+	private void endRemoval(Throwable failure) {
+		List<E> additions = pendingOffers;
+		pendingOffers = null;
+		if (!additions.isEmpty()) {
+			try {
+				additions.forEach(this::offer);
+			} catch (Throwable other) {
+				if (failure == null) {
+					throw other;
+				}
+				if (other != failure) {
+					failure.addSuppressed(other);
+				}
+			}
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T> int firstMatch(Predicate<? super T> filter, Object[] ring, int from, int limit) {
+		while (from < limit && !filter.test((T) ring[from])) {
+			++from;
+		}
+		return from;
+	}
+
+	@SuppressWarnings("unchecked")
+	private void removeMatchingTail(Predicate<? super E> filter, Object[] ring, int first, int end) {
+		int mask = ring.length - 1;
 		int read = first + 1;
 		int write = first;
 		try {
 			onEvict.accept((E) ring[first & mask]);
 			while (read < end) {
-				E value = (E) ring[read & mask];
-				boolean remove = filter.test(value);
-				++read;
-				if (remove) {
-					onEvict.accept(value);
-				} else {
-					ring[write++ & mask] = value;
+				int slot = read & mask;
+				int limit = slot + Math.min(end - read, ring.length - slot);
+				for (; slot < limit; ++slot) {
+					E value = (E) ring[slot];
+					boolean remove = filter.test(value);
+					++read;
+					if (remove) {
+						onEvict.accept(value);
+					} else {
+						ring[write++ & mask] = value;
+					}
 				}
 			}
 		} finally {
 			finishRemoval(ring, write, read, end);
 		}
-		return true;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -548,31 +597,34 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 
 	@Override
 	public Object @NotNull [] toArray() {
-		return this.toArray(new Object[size]);
+		return toArray(new Object[0]);
 	}
 
 	@Override
-	@SuppressWarnings({"unchecked", "SuspiciousSystemArraycopy"})
-	public <T> T @NotNull [] toArray(T[] a) {
-		int size = this.size;
-		if (size > a.length) {
-			a = (T[]) Array.newInstance(a.getClass().getComponentType(), size);
+	@SuppressWarnings("unchecked")
+	public <T> T @NotNull [] toArray(T[] target) {
+		Object[] ring = queue;
+		int mask = ring.length - 1;
+		int start = head & mask;
+		int bound = Math.min(size, ring.length);
+		T[] result = target.length >= bound ? target : (T[]) Array.newInstance(target.getClass().getComponentType(), bound);
+		int count = 0;
+		for (int i = 0; i < bound; i++) {
+			Object value = ring[(start + i) & mask];
+			if (value != null) {
+				result[count++] = (T) value;
+			}
 		}
-		Object[] q = queue;
-		int head = this.head;
-		int tail = head + size;
-		int capacity = q.length;
-		if (tail <= capacity) {
-			System.arraycopy(q, head, a, 0, size);
-		} else {
-			int l = capacity - head;
-			System.arraycopy(q, head, a, 0, l);
-			System.arraycopy(q, 0, a, l, tail - capacity);
+		if (result != target) {
+			if (count > target.length) {
+				return count == bound ? result : Arrays.copyOf(result, count);
+			}
+			System.arraycopy(result, 0, target, 0, count);
 		}
-		if (size < a.length) {
-			a[size] = null;
+		if (count < target.length) {
+			target[count] = null;
 		}
-		return a;
+		return target;
 	}
 
 	@Override
@@ -592,22 +644,6 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 			return true;
 		}
 		return false;
-	}
-
-	private static int roundUpToPowerOfTwo(int n) {
-		if (n <= 0) {
-			throw new IllegalArgumentException("n must be positive: " + n);
-		}
-		if (n > MAX_CAPACITY) {
-			throw new IllegalArgumentException("n cannot larger than " + MAX_CAPACITY + " : " + n);
-		}
-		n--;
-		n |= n >> 1;
-		n |= n >> 2;
-		n |= n >> 4;
-		n |= n >> 8;
-		n |= n >> 16;
-		return n + 1;
 	}
 
 	@Override

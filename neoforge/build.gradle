@@ -54,7 +54,8 @@ dependencies {
     /* APIs */
     compileOnly('org.mesdag:ParticleStorm-neoforge-1.21.1:1.6.1') { transitive = false }
     modLocalRuntime 'maven.modrinth:architectury-api:13.0.8+neoforge'
-    modImplementation "me.shedaniel.cloth:cloth-config-neoforge:15.0.140"
+    modCompileOnly "me.shedaniel.cloth:cloth-config-neoforge:15.0.140"
+    modLocalRuntime "me.shedaniel.cloth:cloth-config-neoforge:15.0.140"
     localRuntime("dev.isxander:yet-another-config-lib:3.7.1+$minecraft_version-neoforge") {
         exclude group: "net.neoforged.fancymodloader", module: "loader"
         exclude group: "thedarkcolour"

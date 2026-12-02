@@ -13,7 +13,6 @@ import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBeh
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.TickParticleRecursiveAction;
 import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.BusyWaitEvictingQueue;
-import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SpinLock;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import fun.qu_an.minecraft.asyncparticles.client.util.Utils;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -87,6 +86,7 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 			// forEach is an inject point (eg. ParticleCore)
 			this.particles.forEach((type, queue) -> {
 				ProfilerFiller profiler = this.level.getProfiler();
+				profiler.push(type.toString());
 				tickParticleList(queue);
 				profiler.pop();
 			});
@@ -103,6 +103,8 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 
 		if (!particlesToAdd.isEmpty()) {
 			BusyWaitEvictingQueue<Particle> pending = (BusyWaitEvictingQueue<Particle>) particlesToAdd;
+			asyncparticles$switchToDeferredQueue(); // To prevent infinite loop if evictions add new particles,
+			// although it's nearly impossible.
 			try (var ignored = pending.lock()) {
 				while ((particle = pending.pollNoLock()) != null) {
 					this.particles.computeIfAbsent(particle.getRenderType(), renderType -> {
@@ -127,6 +129,8 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 						}
 					}
 				}
+			} finally {
+				asyncparticles$switchToTickQueue();
 			}
 		}
 	}

@@ -3,6 +3,7 @@ package fun.qu_an.minecraft.asyncparticles.client.util.concurrent;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -24,6 +25,21 @@ public class BusyWaitEvictingQueue<E> extends IterationSafeEvictingQueue<E> {
 
 	public static <E> BusyWaitEvictingQueue<E> newInstance(int initialCapacity, int maxCapacity, Consumer<E> onEvict) {
 		return new BusyWaitEvictingQueue<>(Math.min(initialCapacity, maxCapacity), maxCapacity, onEvict);
+	}
+
+	@Override
+	public <T> T @NotNull [] toArray(T[] target) {
+		return lock.wrap(() -> super.toArray(target));
+	}
+
+	@Override
+	public @NotNull Iterator<E> iterator() {
+		return new QueueIterator() {
+			@Override
+			public void remove() {
+				lock.wrap(super::remove);
+			}
+		};
 	}
 
 	@Override
@@ -52,7 +68,7 @@ public class BusyWaitEvictingQueue<E> extends IterationSafeEvictingQueue<E> {
 
 	@Override
 	public void parallelRemoveIf(@NotNull Predicate<? super E> filter, boolean parallelEvicting, int threads, ExecutorService executor) {
-		lock.wrap(() -> super.parallelRemoveIf(filter, parallelEvicting, threads, executor));
+		removeIf(filter);
 	}
 
 	@Override

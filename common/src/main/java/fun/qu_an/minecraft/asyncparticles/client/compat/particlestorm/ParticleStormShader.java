@@ -9,13 +9,23 @@ import org.joml.Vector3f;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
 
+import java.util.Objects;
+
 public final class ParticleStormShader {
-	public static final ParticleStormShader INSTANCE = ShaderCompiler.tryLink(
+	private static final ParticleStormShader INSTANCE = ShaderCompiler.tryLink(
 		ParticleStormShader::new, ParticleStormDiagnostic::onLinkFailure);
 	private final Shader normalShader;
 	private final Shader cameraRotationShader;
 
 	public static void init() {
+	}
+
+	public static boolean isInvalid() {
+		return INSTANCE == null;
+	}
+
+	public static ParticleStormShader getInstance() {
+		return Objects.requireNonNull(INSTANCE);
 	}
 
 	private record Shader(int program, int partialTick, int cameraOffset,
@@ -54,9 +64,9 @@ public final class ParticleStormShader {
 				GL20C.glGetUniformLocation(program, "CameraRotation"),
 				GL20C.glGetUniformLocation(program, "CameraLeft"),
 				GL20C.glGetUniformLocation(program, "CameraUp"));
-		} catch (RuntimeException | Error exception) {
+		} catch (Throwable t) {
 			GL20C.glDeleteProgram(program);
-			throw exception;
+			throw t;
 		}
 	}
 

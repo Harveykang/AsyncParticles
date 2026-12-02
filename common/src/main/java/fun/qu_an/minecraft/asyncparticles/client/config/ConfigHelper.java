@@ -97,10 +97,6 @@ public class ConfigHelper {
 		return particle$parallelQueueEviction;
 	}
 
-	public static boolean isSafeLegacyRandomSource() {
-		return particle$safeLegacyRandomSource;
-	}
-
 	public static boolean isAppendNewParticlesToRenderer() {
 		return rendering$appendNewParticlesToRenderer;
 	}

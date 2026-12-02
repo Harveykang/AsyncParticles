@@ -31,6 +31,10 @@ public class MixinConfigHelper {
 		return CONFIG.isSafeEntityAccess();
 	}
 
+	public static boolean isSafeLegacyRandom() {
+		return CONFIG.isSafeLegacyRandom();
+	}
+
 	public static boolean isSafeBlockEntityMap() {
 		return CONFIG.isSafeBlockEntityMap();
 	}

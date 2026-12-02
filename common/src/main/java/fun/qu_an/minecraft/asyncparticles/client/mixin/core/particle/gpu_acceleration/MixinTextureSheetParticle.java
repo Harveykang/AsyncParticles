@@ -2,12 +2,15 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle.gpu_accele
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.sodium.SodiumSpriteTracker;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.util.FastColor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -15,6 +18,8 @@ import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(TextureSheetParticle.class)
 public abstract class MixinTextureSheetParticle extends SingleQuadParticle implements GpuParticleAddon, ParticleAddon {
+	@Shadow
+	protected TextureAtlasSprite sprite;
 	@Unique
 	private boolean asyncparticles$isGpuLightGot = false;
 
@@ -36,6 +41,9 @@ public abstract class MixinTextureSheetParticle extends SingleQuadParticle imple
 
 	@Override
 	public void asyncparticles$postTick(long address, boolean appending) {
+		if (ModListHelper.SODIUM_LOADED) {
+			SodiumSpriteTracker.record(sprite);
+		}
 		if (OpalLightEarlyCompat.AVAILABLE && ConfigHelper.isOpalLightFixGpuCompat()) {
 			OpalLightCompat.apply(this, appending, address);
 		}

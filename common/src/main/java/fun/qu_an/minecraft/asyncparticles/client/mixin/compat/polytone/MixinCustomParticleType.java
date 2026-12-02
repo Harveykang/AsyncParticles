@@ -59,7 +59,9 @@ public abstract class MixinCustomParticleType implements PolytoneParticleTypeAdd
 
 	@ModifyExpressionValue(method = "createParticle", remap = true, at = @At(value = "INVOKE", remap = false,
 		target = "Lnet/mehvahdjukaar/polytone/content/config/OptionHolder;get()Ljava/lang/Object;"))
-	private Object initParticlesAsync(Object offThread, @Local(ordinal = 0) CustomParticleInstance particle) {
+	private Object initParticlesAsync(Object offThread,
+									  @SuppressWarnings("UnresolvedLocalCapture")
+									  @Local(ordinal = 0) CustomParticleInstance particle) {
 		// Polytone's pending list is main-thread-only; off-thread creation can initialize in place.
 		if (!ThreadUtil.isOnMainThread()) {
 			return false;

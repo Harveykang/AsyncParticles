@@ -38,7 +38,8 @@ public abstract class MixinLevelRenderer {
 	public void setBlockDirty(BlockPos blockPos, boolean bl, CallbackInfo ci) {
 		if (ThreadUtil.isOnParticleThread()) {
 			ci.cancel();
-			ThreadUtil.enqueueClientTask(() -> this.setBlockDirty(blockPos, bl));
+			BlockPos finalBlockPos = blockPos.immutable();
+			ThreadUtil.enqueueClientTask(() -> this.setBlockDirty(finalBlockPos, bl));
 		}
 	}
 
@@ -62,7 +63,8 @@ public abstract class MixinLevelRenderer {
 	public void destroyBlockProgress(int i, BlockPos blockPos, int j, CallbackInfo ci) {
 		if (ThreadUtil.isOnParticleThread()) {
 			ci.cancel();
-			ThreadUtil.enqueueClientTask(() -> this.destroyBlockProgress(i, blockPos, j));
+			BlockPos immutablePos = blockPos.immutable();
+			ThreadUtil.enqueueClientTask(() -> this.destroyBlockProgress(i, immutablePos, j));
 		}
 	}
 }

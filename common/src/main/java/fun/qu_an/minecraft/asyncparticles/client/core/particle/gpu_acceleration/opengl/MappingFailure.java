@@ -12,7 +12,7 @@ import org.lwjgl.system.FunctionProvider;
 import org.lwjgl.system.Platform;
 
 /**
- * For wtf unknown reason the mapping can fail.
+ * An OpenGL buffer could not be mapped.
  */
 public final class MappingFailure extends RuntimeException {
 	public final boolean canReleaseGlResources;

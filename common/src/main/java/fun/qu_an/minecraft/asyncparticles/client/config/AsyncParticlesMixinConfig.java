@@ -18,6 +18,7 @@ public class AsyncParticlesMixinConfig {
 	public static final Path MIXIN_CONFIG_FILE = Path.of("config", AsyncParticlesClient.MOD_ID, AsyncParticlesClient.MOD_ID + "-mixin.properties");
 	public static final int VERSION = 4;
 	static String COMMENTS = """
+		safeLegacyRandom: Boolean. Isolate LegacyRandomSource state on particle workers.
 		safeBlockEntityMap: Boolean. Make 'LevelChunk#blockEntities' thread-safe.
 		safeEntityAccess: Boolean. Make client entity storage safe for particle threads.
 		particle$splitTick: Boolean. Enable recursive particle tick.
@@ -30,7 +31,6 @@ public class AsyncParticlesMixinConfig {
 		""";
 	static final MixinConfigObj CONFIG;
 	private static MixinConfigObj toSaveConfig;
-	private static Properties futureProperties;
 
 	static {
 		try {
@@ -56,7 +56,6 @@ public class AsyncParticlesMixinConfig {
 
 		MixinConfigObj configObj = new MixinConfigObj();
 		configObj.read(properties);
-		futureProperties = configObj.version > VERSION ? properties : null;
 		configObj = upgrade(configObj.version, configObj, properties);
 
 		configObj.flat();
@@ -68,15 +67,19 @@ public class AsyncParticlesMixinConfig {
 		if (VERSION != 4) {
 			throw new RuntimeException("I forgot to update the upgrade method.");
 		}
-		return switch (ver) {
-			case 2, 3 -> {
-				if (!properties.containsKey("safeEntityAccess")) {
-					configObj.safeEntityAccess |= MixinConfigObj.getBoolean(properties, "safeClassInstanceMultiMap", false);
-				}
-				yield configObj;
+		switch (ver) {
+			case 4 -> {
 			}
-			default -> ver >= VERSION ? configObj : new MixinConfigObj();
-		};
+			case 2, 3 -> {
+				configObj.safeEntityAccess |= MixinConfigObj.getBoolean(properties, "safeClassInstanceMultiMap", false);
+				configObj.safeLegacyRandom = false;
+			}
+			case 1 -> configObj.safeLegacyRandom = false;
+			default -> {
+				return new MixinConfigObj();
+			}
+		}
+		return configObj;
 	}
 
 	static void save() throws IOException {
@@ -92,13 +95,8 @@ public class AsyncParticlesMixinConfig {
 	}
 
 	static void save(MixinConfigObj configObj) throws IOException {
-		Properties properties = new Properties();
 		configObj.version = VERSION;
-		if (futureProperties != null) {
-			// Preserve unknown options and the schema version if a newer build wrote this file.
-			properties.putAll(futureProperties);
-			configObj.version = Integer.parseInt(futureProperties.getProperty("version"));
-		}
+		Properties properties = new Properties();
 		configObj.write(properties);
 		try (OutputStream os = Files.newOutputStream(MIXIN_CONFIG_FILE)) {
 			properties.store(os, COMMENTS);
@@ -135,6 +133,7 @@ public class AsyncParticlesMixinConfig {
 		boolean safeEntityAccess = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
 			MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED || IMMERSIVE_PORTALS_LOADED;
 		boolean safeBlockEntityMap = false;
+		boolean safeLegacyRandom = false;
 		boolean immersivePortals$MixinEnabled = true;
 		boolean polytone$MixinEnabled = false;
 		boolean particlestorm$MixinEnabled = false;
@@ -151,6 +150,7 @@ public class AsyncParticlesMixinConfig {
 
 		{
 			particle$noLightCache.add("dev.shadowsoffire.gateways.client.GatewayParticle");
+			particle$noLightCache.add("einstein.subtle_effects.particle.FireflyParticle");
 			particle$noLightCache.add("com.chailotl.particular.particles.FireflyParticle");
 			particle$noLightCache.add("com.leclowndu93150.particular.particles.FireflyParticle");
 			particle$noLightCache.add("com.lowdragmc.photon.client.gameobject.FXObject");
@@ -192,6 +192,7 @@ public class AsyncParticlesMixinConfig {
 			assertNotGlobal();
 			safeEntityAccess = toSaveConfig.safeEntityAccess;
 			safeBlockEntityMap = toSaveConfig.safeBlockEntityMap;
+			safeLegacyRandom = toSaveConfig.safeLegacyRandom;
 			particle$noCulling = toSaveConfig.particle$noCulling;
 			particle$noLightCache = toSaveConfig.particle$noLightCache;
 			particle$lockProvider = toSaveConfig.particle$lockProvider;
@@ -212,9 +213,10 @@ public class AsyncParticlesMixinConfig {
 			}
 			MixinConfigObj defaultConfig = new MixinConfigObj();
 			safeEntityAccess = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
-				MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED  || IMMERSIVE_PORTALS_LOADED ||
+				MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED || IMMERSIVE_PORTALS_LOADED ||
 				getBoolean(properties, "safeEntityAccess", defaultConfig.safeEntityAccess);
 			safeBlockEntityMap = getBoolean(properties, "safeBlockEntityMap", defaultConfig.safeBlockEntityMap);
+			safeLegacyRandom = getBoolean(properties, "safeLegacyRandom", defaultConfig.safeLegacyRandom);
 			particle$noCulling = getSet(properties, "particle$noCulling", defaultConfig.particle$noCulling);
 			particle$noLightCache = getSet(properties, "particle$noLightCache", defaultConfig.particle$noLightCache);
 			particle$lockProvider = getSet(properties, "particle$lockProvider", defaultConfig.particle$lockProvider);
@@ -235,6 +237,7 @@ public class AsyncParticlesMixinConfig {
 			properties.setProperty("version", Integer.toString(version));
 			properties.setProperty("safeEntityAccess", Boolean.toString(safeEntityAccess));
 			properties.setProperty("safeBlockEntityMap", Boolean.toString(safeBlockEntityMap));
+			properties.setProperty("safeLegacyRandom", Boolean.toString(safeLegacyRandom));
 			properties.setProperty("particle$noCulling", String.join(",", particle$noCulling));
 			properties.setProperty("particle$noLightCache", String.join(",", particle$noLightCache));
 			properties.setProperty("particle$lockProvider", String.join(",", particle$lockProvider));
@@ -338,6 +341,15 @@ public class AsyncParticlesMixinConfig {
 		void setSafeEntityAccess(boolean safeEntityAccess) {
 			assertNotGlobal();
 			this.safeEntityAccess = safeEntityAccess;
+		}
+
+		boolean isSafeLegacyRandom() {
+			return safeLegacyRandom;
+		}
+
+		void setSafeLegacyRandom(boolean safeLegacyRandom) {
+			assertNotGlobal();
+			this.safeLegacyRandom = safeLegacyRandom;
 		}
 
 		boolean isSafeBlockEntityMap() {

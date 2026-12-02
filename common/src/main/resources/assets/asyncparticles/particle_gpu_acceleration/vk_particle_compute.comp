@@ -2,7 +2,7 @@
 layout(local_size_x = 64) in;
 
 // === SSBO bindings ===
-// Binding 0: source buffer (RAW_PARTICLE, 17 ints per particle)
+// Binding 0: 17 words per particle, plus a 3-word bounding-box center for portals.
 layout(std430, binding = 0) readonly buffer SourceBuf { int src_data[]; };
 
 // Binding 1: target buffer (DefaultVertexFormat.PARTICLE, 28 bytes per vertex = 7 ints)
@@ -11,17 +11,19 @@ layout(std430, binding = 1) writeonly buffer TargetBuf { int dst_data[]; };
 // Binding 2: one record per workgroup: srcBase, dstBase, count
 layout(std430, binding = 2) readonly buffer GroupTableBuf { int group_data[]; };
 
-// === Push constants (matches Java: 10 floats + 1 uint = 44 bytes) ===
+layout(constant_id = 0) const bool PORTAL_CLIPPING = false;
+
+// Push constants: 44 bytes normally, 60 bytes with the portal plane.
 layout(push_constant) uniform PushConstants {
     float uPartialTick;
     float uCameraLeft_x, uCameraLeft_y, uCameraLeft_z;
     float uCameraUp_x, uCameraUp_y, uCameraUp_z;
     float uPartialCameraPos_x, uPartialCameraPos_y, uPartialCameraPos_z;
-    uint groupOffset;
+    // Group offset followed by four float bits for the optional portal plane.
+    uint batch[PORTAL_CLIPPING ? 5 : 1];
 } pc;
 
-// === Source layout: RAW_PARTICLE (68 bytes = 17 ints per particle) ===
-#define SRC_STRIDE 17u
+const uint SRC_STRIDE = PORTAL_CLIPPING ? 20u : 17u;
 #define SRC_OFF_OPOS 0u
 #define SRC_OFF_POS  3u
 #define SRC_OFF_SIZES 6u
@@ -73,7 +75,7 @@ void writeVertex(uint dstBase, vec3 pos, vec2 uv, vec4 col, int packedLight) {
 }
 
 void main() {
-    uint groupBase = (gl_WorkGroupID.x + pc.groupOffset) * GROUP_RECORD_STRIDE;
+    uint groupBase = (gl_WorkGroupID.x + pc.batch[0]) * GROUP_RECORD_STRIDE;
     uint count = uint(group_data[groupBase + GROUP_OFF_COUNT]);
     uint localIdx = gl_LocalInvocationID.x;
     if (localIdx >= count) {
@@ -105,6 +107,16 @@ void main() {
     vec3 p = mix(oPos, pos, pc.uPartialTick) + vec3(pc.uPartialCameraPos_x, pc.uPartialCameraPos_y, pc.uPartialCameraPos_z);
     float nroll = -mix(rolls.x, rolls.y, pc.uPartialTick);
     float size = mix(sizes.x, sizes.y, pc.uPartialTick);
+    // ImmPtl specific
+    if (PORTAL_CLIPPING) {
+        vec3 center = vec3(intBitsToFloat(src_data[srcBase + 17u]),
+                           intBitsToFloat(src_data[srcBase + 18u]),
+                           intBitsToFloat(src_data[srcBase + 19u]));
+        vec4 plane = uintBitsToFloat(uvec4(pc.batch[1], pc.batch[2], pc.batch[3], pc.batch[4]));
+        if (dot(plane.xyz, center) + plane.w <= 0.0) {
+            size = 0.0;
+        }
+    }
     vec4 color = mix(oCol, col, pc.uPartialTick);
 
     float ss = sin(nroll) * size;

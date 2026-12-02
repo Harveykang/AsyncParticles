@@ -25,13 +25,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
-import java.util.stream.Collector;
 
 import static fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper.*;
 
@@ -200,7 +200,7 @@ class ClothConfigMenus {
 				.build(), originalConfig.tick.animationTickMode))
 			.addEntry(modifyOriginal(entryBuilder
 				.startSelector(Component.translatable("config.asyncparticles.tick.particleAsyncMode"),
-					POLYTONE_LOADED ? new ParticleAsyncMode[]{ParticleAsyncMode.SEQUENTIAL, ParticleAsyncMode.DISABLE}
+					POLYTONE_LOADED || PHYSICSMOD_LOADED ? new ParticleAsyncMode[]{ParticleAsyncMode.SEQUENTIAL, ParticleAsyncMode.DISABLE}
 						: new ParticleAsyncMode[]{ParticleAsyncMode.SEQUENTIAL, ParticleAsyncMode.SPLIT, ParticleAsyncMode.DISABLE},
 					displayConfig.tick.particleAsyncMode)
 				.setNameProvider(ParticleAsyncMode::getComponent)
@@ -709,6 +709,15 @@ class ClothConfigMenus {
 				Component.translatable("config.asyncparticles.mixin.safeBlockEntityMap.tooltip"))
 			.requireRestart()
 			.build(), originalMixinConfig.isSafeBlockEntityMap()));
+		mixinCategory.addEntry(modifyOriginal(entryBuilder
+			.startBooleanToggle(Component.translatable("config.asyncparticles.mixin.safeLegacyRandom"), displayMixinConfig.isSafeLegacyRandom())
+			.setDefaultValue(defaultMixinConfig.isSafeLegacyRandom())
+			.setSaveConsumer(displayMixinConfig::setSafeLegacyRandom)
+			.setTooltip(
+				Component.translatable("text.cloth-config.restart_required").withStyle(ChatFormatting.DARK_RED),
+				Component.translatable("config.asyncparticles.mixin.safeLegacyRandom.tooltip"))
+			.requireRestart()
+			.build(), originalMixinConfig.isSafeLegacyRandom()));
 		mixinCategory.addEntry(new StringListListEntryFixRestart(revertButtonEntryBuilder
 			.startStrList(Component.translatable("config.asyncparticles.mixin.particle.noCulling"),
 				List.copyOf(displayMixinConfig.getNoCulling()))
@@ -782,19 +791,17 @@ class ClothConfigMenus {
 				Component.translatable("config.asyncparticles.tooltip.list-how-to-reset"))
 			.requireRestart()
 			.build()), originalMixinConfig.getReplaceRandom()));
-		mixinCategory.addEntry(modifyOriginal(entryBuilder
-			.startBooleanToggle(Component.translatable("config.asyncparticles.mixin.particle.safeLegacyRandomSource"),
-				displayConfig.particle.safeLegacyRandomSource)
-			.setDefaultValue(defaultConfig.particle.safeLegacyRandomSource)
-			.setSaveConsumer(newValue -> displayConfig.particle.safeLegacyRandomSource = newValue)
-			.setTooltip(Component.translatable("config.asyncparticles.mixin.particle.safeLegacyRandomSource.tooltip"))
-			.build(), originalConfig.particle.safeLegacyRandomSource));
 	}
 
 	private static void buildDevCategory(ConfigBuilder builder, ConfigEntryBuilder entryBuilder) {
 		// region Dev
-		builder.getOrCreateCategory(Component.literal("Dev"))
-			.addEntry(new ButtonListEntry(Component.literal("Reset Diagnostics"), Component.literal("Reset"), () -> {
+		ConfigCategory category = builder.getOrCreateCategory(Component.literal("Dev"));
+		if (Minecraft.getInstance().level != null) {
+			category.addEntry(new ButtonListEntry(Component.literal("Test All Diagnostics"),
+				Component.literal("Trigger"),
+				DevRuntimeDebug::debugAllDiagnostics));
+		}
+		category.addEntry(new ButtonListEntry(Component.literal("Reset Diagnostics"), Component.literal("Reset"), () -> {
 				AsyncTickBehavior.getInstance().reload();
 				Diagnostic.reset();
 			}))
@@ -848,29 +855,25 @@ class ClothConfigMenus {
 		return new Component[]{description.withStyle(ChatFormatting.STRIKETHROUGH), reason.withStyle(ChatFormatting.YELLOW)};
 	}
 
+	private static Component formatModNames(Object... modNames) {
+		return ComponentUtils.formatList(Arrays.stream(modNames).filter(Objects::nonNull).toList(),
+			ComponentUtils.DEFAULT_NO_STYLE_SEPARATOR,
+			name -> name instanceof Component component ? component : Component.literal(String.valueOf(name)));
+	}
+
 	@SuppressWarnings("SameParameterValue")
 	private static Optional<Component[]> incompatibilityTooltip(MutableComponent description, Object... modNames) {
-		Component modNamesStr = Arrays.stream(modNames)
-			.filter(Objects::nonNull)
-			.map(modName -> modName instanceof Component ? (Component) modName : Component.literal(String.valueOf(modName)))
-			.collect(Collector.of(Component::empty, MutableComponent::append, (a, b) -> a.append(", ").append(b)));
-
 		return Optional.of(new MutableComponent[]{
 			description.withStyle(ChatFormatting.STRIKETHROUGH),
-			Component.translatable("config.asyncparticles.incompatibility", modNamesStr)
+			Component.translatable("config.asyncparticles.incompatibility", formatModNames(modNames))
 				.withStyle(ChatFormatting.YELLOW)
 		});
 	}
 
 	private static Optional<Component[]> limitedTooltip(MutableComponent description, Object... modNames) {
-		Component modNamesStr = Arrays.stream(modNames)
-			.filter(Objects::nonNull)
-			.map(modName -> modName instanceof Component ? (Component) modName : Component.literal(String.valueOf(modName)))
-			.collect(Collector.of(Component::empty, MutableComponent::append, (a, b) -> a.append(", ").append(b)));
-
 		return Optional.of(new MutableComponent[]{
 			description.withStyle(ChatFormatting.STRIKETHROUGH),
-			Component.translatable("config.asyncparticles.limited", modNamesStr)
+			Component.translatable("config.asyncparticles.limited", formatModNames(modNames))
 				.withStyle(ChatFormatting.YELLOW)
 		});
 	}

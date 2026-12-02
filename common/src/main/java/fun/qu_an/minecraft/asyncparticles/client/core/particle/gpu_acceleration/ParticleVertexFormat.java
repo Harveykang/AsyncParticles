@@ -2,6 +2,8 @@ package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration
 
 import com.mojang.blaze3d.platform.GlStateManager;
 
+import java.util.Arrays;
+
 public class ParticleVertexFormat {
 	private final ParticleVertexFormatElement[] elements;
 	private final int[] offsets;
@@ -26,6 +28,12 @@ public class ParticleVertexFormat {
 			GlStateManager._enableVertexAttribArray(i);
 			element.setupBufferState(getVertexSize(), offsets[i], i);
 		}
+	}
+
+	public ParticleVertexFormat append(ParticleVertexFormatElement element) {
+		ParticleVertexFormatElement[] extended = Arrays.copyOf(elements, elements.length + 1);
+		extended[elements.length] = element;
+		return new ParticleVertexFormat(extended);
 	}
 
 	public int getVertexSize() {

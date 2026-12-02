@@ -2,6 +2,8 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.core.deffered_texture_ti
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
+import fun.qu_an.minecraft.asyncparticles.client.compat.sodium.SodiumSpriteTracker;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
@@ -22,6 +24,13 @@ import java.util.concurrent.Executor;
 public class MixinTextureManager {
 	@Unique
 	private static boolean asyncparticles$deferredTickEnabled = true;
+
+	@Inject(method = "tick", at = @At("HEAD"))
+	private void onTextureTick(CallbackInfo ci) {
+		if (ModListHelper.SODIUM_LOADED) {
+			SodiumSpriteTracker.markPublishedSprites();
+		}
+	}
 
 	@WrapMethod(method = "tick")
 	public void wrapTick(Operation<Void> original) {

@@ -78,6 +78,7 @@ public interface IParticlePipeline<C> {
 			MemoryUtil.memPutInt(address + 52L, gpuParticle.asyncparticles$getColor(oColor));
 			MemoryUtil.memPutFloat(address + 64L, gpuParticle.asyncparticles$getRoll());
 			gpuParticle.asyncparticles$postTick(address, appending);
+
 			MemoryUtil.memCopy(address, bufferAddress, vertexSize);
 			bufferAddress += vertexSize;
 			count++;

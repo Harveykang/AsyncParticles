@@ -13,7 +13,6 @@ import net.minecraft.world.level.entity.EntityAccess;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -25,13 +24,14 @@ import java.util.function.Function;
 import java.util.function.IntFunction;
 
 /**
- *  Supports single-writer, multiple-reader scenarios. Modifications to the map via views must also be performed by the write thread.
- *  When transferring write permissions, there must be a happens-before relationship between the two threads.
+ * Supports single-writer, multiple-reader scenarios. Modifications to the map via views must also be performed by the write thread.
+ * When transferring write permissions, there must be a happens-before relationship between the two threads.
  * Concurrent reads have weak consistency. After a write is complete,
  * newly initiated reads and traversals will see the complete contents of the current map.
- * All views are traversed in the order of insertion; updating values does not change the position of the key.
+ * Views traverse the hash table in unspecified order.
+ * A traversal may visit a key again if it is removed and reinserted during that traversal.
  * By default, only the thread that created the map can delete entries via an iterator.
- * Entries do not support {@code setValue}; write threads can update values using {@code put}, {@code replace}, or {@code replaceAll}.
+ * Entries do not support {@code setValue}.
  */
 public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2ObjectMap<V> {
 	private static final int MIN_CAPACITY = 16;
@@ -139,7 +139,7 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 		long moveVersion = current.moveVersion;
 		int mask = slots.length - 1;
 		int index = HashCommon.mix(key) & mask;
-		// 限制探测次数，即使其他线程持续插入，读线程也能结束查找。
+		// Bound the probe count so readers finish even if the writer keeps inserting.
 		for (int left = slots.length; left > 0; left--, index = (index + 1) & mask) {
 			Node<V> node = acquire(slots, index);
 			if (node == null) {
@@ -151,7 +151,7 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 		}
 		VarHandle.acquireFence();
 		if ((moveVersion & 1) != 0 || moveVersion != current.moveVersion) {
-			// 并发删除可能已把键移到本次探测经过的位置。
+			// A concurrent removal may have shifted the key into a slot we already checked.
 			OrderedCursor nodes = new OrderedCursor();
 			while (nodes.hasNext()) {
 				Node<V> node = nodes.nextNode();
@@ -169,10 +169,11 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 		Node<V>[] slots = current.slots;
 		int mask = slots.length - 1;
 		int index = HashCommon.mix(key) & mask;
-		// 只有写线程以普通读访问槽位，读线程不会修改槽位。
+		// The sole writer can read slots with plain loads.
 		for (; ; ) {
 			Node<V> node = slots[index];
 			if (node == null) {
+				int size = this.size;
 				if (size == current.limit) {
 					if (slots.length == 1 << 30) {
 						throw new IllegalStateException("Map capacity exhausted");
@@ -262,7 +263,7 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 				break;
 			}
 			int home = HashCommon.mix(node.key) & mask;
-			// 只移动探测路径经过此空槽的条目。
+			// Move only entries whose probe sequence crosses the empty slot.
 			if (((hole - home) & mask) < ((i - home) & mask)) {
 				if (!moving) {
 					moving = true;
@@ -300,7 +301,7 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 			return node.value;
 		}
 		V value = function.apply(key);
-		// 回调可能插入当前键或其他键，也可能清空或扩容整张表。
+		// The callback may insert this or another key, clear the table, or trigger a resize.
 		node = find(key);
 		if (node != null) {
 			return node.value;
@@ -429,6 +430,57 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 		}
 	}
 
+	/*
+	 * Preserve fastutil's method delegation.
+	 */
+	@Deprecated
+	@SuppressWarnings({"unchecked", "rawtypes"})
+	@Override
+	public ObjectSet<Map.Entry<Integer, V>> entrySet() {
+		return (ObjectSet) int2ObjectEntrySet();
+	}
+
+	@Deprecated
+	@Override
+	public V computeIfAbsentPartial(int key, Int2ObjectFunction<? extends V> function) {
+		return computeIfAbsent(key, function);
+	}
+
+	@Deprecated
+	@Override
+	public boolean containsKey(Object key) {
+		return key != null && containsKey(((Integer) key).intValue());
+	}
+
+	@Deprecated
+	@Override
+	public V put(Integer key, V value) {
+		int k = key.intValue();
+		boolean present = containsKey(k);
+		V previous = put(k, value);
+		return present ? previous : null;
+	}
+
+	@Deprecated
+	@Override
+	public V remove(Object key) {
+		if (key == null) {
+			return null;
+		}
+		int k = ((Integer) key).intValue();
+		return containsKey(k) ? remove(k) : null;
+	}
+
+	@Override
+	public V apply(int key) {
+		return get(key);
+	}
+
+	@Override
+	public V apply(Integer key) {
+		return get((Object) key);
+	}
+
 	private void unlink(Node<V> node) {
 		Node<V> previous = node.previous;
 		Node<V> next = node.next;
@@ -443,7 +495,7 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 			next.previous = previous;
 		}
 		node.previous = null;
-		// 已有读者仍可沿此节点原来的后继继续遍历。
+		// Readers can still follow this node's original successor.
 	}
 
 	@Override
@@ -475,7 +527,7 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 
 	private class OrderedCursor {
 		private final BooleanSupplier isIteratorOwner;
-		// 固定最多访问的节点数，以免并发追加导致游标始终无法结束遍历。
+		// Bound the traversal so concurrent appends cannot keep the cursor alive indefinitely.
 		private int remaining = size;
 		private Node<V> cursor = head;
 		private Node<V> last;
@@ -498,8 +550,8 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 			}
 			remaining--;
 			Node<V> node = last = cursor;
-			// 旧游标仍可能返回已删除的节点，因此要保留它的键值对应关系和后继指针。
-			// 新游标从当前链表的头节点开始遍历。
+			// An existing cursor may still return this node. Keep its key, value, and successor intact.
+			// New cursors start at the current head.
 			cursor = node.next;
 			return node;
 		}
@@ -564,12 +616,6 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 		}
 	}
 
-	private static <E> ArrayList<E> collect(Iterator<E> iterator) {
-		ArrayList<E> result = new ArrayList<>();
-		iterator.forEachRemaining(result::add);
-		return result;
-	}
-
 	private static String viewString(Iterator<?> iterator, Object view) {
 		StringBuilder result = new StringBuilder("[");
 		boolean first = true;
@@ -609,7 +655,7 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 
 		private Node(int key, V value) {
 			this.key = key;
-			// 此时只有写线程能看到该节点，稍后对槽位或链表指针的 release 写入会发布这里的修改。
+			// A release store to the slot or link publishes this node's initial value.
 			VALUE.set(this, value);
 		}
 
@@ -649,16 +695,6 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 		@Override
 		public int hashCode() {
 			return SingleWriterInt2ObjectLinkedMap.this.hashCode();
-		}
-
-		@Override
-		public Object[] toArray() {
-			return collect(iterator()).toArray();
-		}
-
-		@Override
-		public <T> T[] toArray(T[] array) {
-			return collect(iterator()).toArray(array);
 		}
 
 		@Override
@@ -719,8 +755,7 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 
 		@Override
 		public int[] toIntArray() {
-			// 显式转换为数组时允许复制元素。此处的流按实际遍历数量确定长度。
-			return intStream().toArray();
+			return IntIterators.unwrap(iterator());
 		}
 
 		@Override
@@ -731,22 +766,6 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 			}
 			System.arraycopy(actual, 0, array, 0, actual.length);
 			return array;
-		}
-
-		@Override
-		@Deprecated
-		public int[] toIntArray(int[] array) {
-			return toArray(array);
-		}
-
-		@Override
-		public Object[] toArray() {
-			return collect(iterator()).toArray();
-		}
-
-		@Override
-		public <T> T[] toArray(T[] array) {
-			return collect(iterator()).toArray(array);
 		}
 
 		@Override
@@ -787,19 +806,36 @@ public final class SingleWriterInt2ObjectLinkedMap<V> extends AbstractInt2Object
 		public void clear() {
 			SingleWriterInt2ObjectLinkedMap.this.clear();
 		}
+
+		/*
+		 * Preserve fastutil's method delegation.
+		 */
+		@Deprecated
+		@Override
+		public int[] toIntArray(int[] array) {
+			return toArray(array);
+		}
+
+		@Deprecated
+		@Override
+		public boolean rem(int key) {
+			return remove(key);
+		}
+
+		@Deprecated
+		@Override
+		public boolean contains(Object key) {
+			return key != null && contains(((Integer) key).intValue());
+		}
+
+		@Deprecated
+		@Override
+		public boolean remove(Object key) {
+			return key != null && rem(((Integer) key).intValue());
+		}
 	}
 
 	public class ValueCollection extends AbstractObjectCollection<V> {
-		@Override
-		public Object[] toArray() {
-			return collect(iterator()).toArray();
-		}
-
-		@Override
-		public <T> T[] toArray(T[] array) {
-			return collect(iterator()).toArray(array);
-		}
-
 		@Override
 		public String toString() {
 			return viewString(iterator(), this);

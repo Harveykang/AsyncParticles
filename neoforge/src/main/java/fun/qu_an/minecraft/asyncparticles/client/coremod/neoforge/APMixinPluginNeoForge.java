@@ -5,9 +5,7 @@ import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleSt
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.MixinConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.coremod.mixin_extension.class_adjuster.MixinClassAdjusterRegistrar;
-import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.FieldNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
@@ -90,13 +88,6 @@ public class APMixinPluginNeoForge implements IMixinConfigPlugin {
 
 	@Override
 	public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
-		if (mixinClassName.endsWith(".compat.neoforge.create.MixinAirCurrent")) {
-			// Publish the completed segment list to every reader of Create's public field.
-			for (FieldNode field : targetClass.fields) {
-				if (field.name.equals("segments") && field.desc.equals("Ljava/util/List;")) {
-					field.access |= Opcodes.ACC_VOLATILE;
-				}
-			}
-		}
+
 	}
 }

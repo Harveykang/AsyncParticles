@@ -18,6 +18,10 @@ in vec4 oColor;
 in vec4 Color;
 in ivec2 Light;
 in vec2 Rolls;
+#ifdef IMM_PTL_CLIPPING
+in vec3 BoundingBoxCenter;
+uniform vec4 ImmPtl_PortalPlane;
+#endif
 
 //#if defined(GL_ARB_uniform_buffer_object) || __VERSION__ >= 140
 //layout(std140) uniform FrameInfo {
@@ -62,6 +66,11 @@ void main() {
     vec3 pos = mix(oPosition, Position, PartialTick) + PartialCameraPos;
     float nroll = -mix(Rolls.x, Rolls.y, PartialTick);
     float size = mix(Sizes.x, Sizes.y, PartialTick);
+#ifdef IMM_PTL_CLIPPING
+    if (dot(ImmPtl_PortalPlane.xyz, BoundingBoxCenter) + ImmPtl_PortalPlane.w <= 0.0) {
+        size = 0.0;
+    }
+#endif
     vec4 color = mix(oColor, Color, PartialTick);
 
     // code from flerovium but on gpu

@@ -50,7 +50,6 @@ public class AsyncParticlesConfig {
 	public static ParticleCleanupStrategy particle$cleanupStrategy;
 	public static boolean particle$parallelQueueRemoval;
 	public static boolean particle$parallelQueueEviction;
-	public static boolean particle$safeLegacyRandomSource;
 	public static boolean particle$particleLightCache;
 	public static boolean particle$cullUnderwaterParticleType;
 	public static boolean tick$animationTickMode;
@@ -320,7 +319,6 @@ public class AsyncParticlesConfig {
 			ParticleCleanupStrategy cleanupStrategy = ParticleCleanupStrategy.PARALLEL_WITH_TICK;
 			boolean parallelQueueRemoval = false;
 			boolean parallelQueueEviction = false;
-			boolean safeLegacyRandomSource = true;
 			boolean particleLightCache = true;
 			boolean cullUnderwaterParticleType = true;
 
@@ -329,7 +327,6 @@ public class AsyncParticlesConfig {
 				particle$cleanupStrategy = requireNonNullElse(cleanupStrategy, ParticleCleanupStrategy.PARALLEL_WITH_TICK);
 				particle$parallelQueueRemoval = parallelQueueRemoval;
 				particle$parallelQueueEviction = parallelQueueEviction;
-				particle$safeLegacyRandomSource = safeLegacyRandomSource;
 				particle$particleLightCache = particleLightCache;
 				particle$cullUnderwaterParticleType = SABLE_LOADED || cullUnderwaterParticleType;
 			}
@@ -339,7 +336,6 @@ public class AsyncParticlesConfig {
 				cleanupStrategy = particle$cleanupStrategy;
 				parallelQueueRemoval = particle$parallelQueueRemoval;
 				parallelQueueEviction = particle$parallelQueueEviction;
-				safeLegacyRandomSource = particle$safeLegacyRandomSource;
 				particleLightCache = particle$particleLightCache;
 				cullUnderwaterParticleType = particle$cullUnderwaterParticleType;
 			}
@@ -363,12 +359,14 @@ public class AsyncParticlesConfig {
 			{
 				syncParticleClasses.add("pigcart.particlerain.particle.BlockDisplayParticle");
 				syncParticleClasses.add("org.mesdag.particlestorm.particle.MolangParticleInstance");
+				syncParticleClasses.add("com.goby56.wakes.particle.custom.SplashPlaneParticle");
+				syncParticleClasses.add("com.leclowndu93150.wakes.particle.custom.SplashPlaneParticle");
 			}
 
 			private void flat() {
 				tick$animationTickMode = !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED && !PARTICLE_STORM_LOADED
 					&& animationTickMode;
-				tick$particleAsyncMode = POLYTONE_LOADED && particleAsyncMode == ParticleAsyncMode.SPLIT
+				tick$particleAsyncMode = (POLYTONE_LOADED || PHYSICSMOD_LOADED) && particleAsyncMode == ParticleAsyncMode.SPLIT
 					? ParticleAsyncMode.SEQUENTIAL : requireNonNullElse(particleAsyncMode, ParticleAsyncMode.SEQUENTIAL);
 				tick$gpuOnlyAsyncParticleTick = gpuOnlyAsyncParticleTick;
 				tick$tickWeatherAsync = tickWeatherAsync && !PHYSICSMOD_LOADED;

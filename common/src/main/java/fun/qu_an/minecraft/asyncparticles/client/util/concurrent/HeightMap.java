@@ -30,9 +30,9 @@ public class HeightMap {
 	}
 
 	/**
-	 * 开始批量更新（必须在写入线程调用）
+	 * Starts a batch update on the writer thread.
 	 *
-	 * @throws IllegalStateException 如果已经在更新中
+	 * @throws IllegalStateException if an update is already in progress
 	 */
 	public void beginUpdate(int centerX, int centerZ, int range) {
 		if (isUpdating()) {
@@ -46,8 +46,8 @@ public class HeightMap {
 	}
 
 	/**
-	 * 提交更新，原子性地切换到新状态
-	 * 必须在写入线程调用，与 beginUpdate 配对使用
+	 * Atomically publishes the pending state.
+	 * Call this on the writer thread after {@link #beginUpdate(int, int, int)}.
 	 */
 	public final void commitUpdate() {
 		if (!isUpdating()) {
@@ -73,7 +73,7 @@ public class HeightMap {
 	}
 
 	/**
-	 * 设置中心点坐标（必须在 beginUpdate 后调用）
+	 * Sets the center coordinates for the current batch update.
 	 */
 	public void setCenter(int x, int z) {
 		if (!isUpdating()) {
@@ -84,9 +84,9 @@ public class HeightMap {
 	}
 
 	/**
-	 * 设置高度值（必须在 beginUpdate 后调用）
+	 * Merges the height into the current batch, keeping the maximum at this position.
 	 *
-	 * @return true 如果设置成功，false 如果已存在
+	 * @return whether the resulting height equals the supplied height
 	 */
 	public boolean setHeight(int x, int z, float height) {
 		if (!isUpdating()) {
@@ -96,9 +96,9 @@ public class HeightMap {
 	}
 
 	/**
-	 * 设置高度值（必须在 beginUpdate 后调用）
+	 * Merges the height into the current batch, keeping the maximum at this position.
 	 *
-	 * @return true 如果设置成功，false 如果已存在
+	 * @return whether the resulting height equals the supplied height
 	 */
 	public boolean setHeight(long xz, float height) {
 		if (!isUpdating()) {

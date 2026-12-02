@@ -12,7 +12,7 @@ public class ParticleStormDiagnostic {
 
 	public static void onLinkFailure(Throwable e) {
 		temporaryMark_DisableGpuParticles = true;
-		reasonOfDisableGpuParticles = "Link failure: " + e.getClass().getSimpleName() + ": " + e.getMessage();
+		reasonOfDisableGpuParticles = "Shader failure: " + e.getClass().getSimpleName() + ": " + e.getMessage();
 	}
 
 	public static String getReasonOfDisableGpuParticles() {
@@ -20,6 +20,6 @@ public class ParticleStormDiagnostic {
 	}
 
 	public static void resetDiagnosticFlag() {
-		temporaryMark_DisableGpuParticles = Backends.isGl() && ParticleStormShader.INSTANCE == null;
+		temporaryMark_DisableGpuParticles = Backends.isGl() && Backends.glTf.isSupported() && ParticleStormShader.isInvalid();
 	}
 }
