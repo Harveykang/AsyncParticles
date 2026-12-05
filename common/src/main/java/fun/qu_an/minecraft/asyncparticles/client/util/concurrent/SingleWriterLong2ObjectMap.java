@@ -1,6 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.util.concurrent;
 
-import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.longs.AbstractLong2ObjectMap;
 import it.unimi.dsi.fastutil.longs.AbstractLongSet;
 import it.unimi.dsi.fastutil.longs.Long2ObjectFunction;
@@ -344,9 +343,10 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 	}
 
 	private Node<V> find(long key) {
-		Node<V>[] slots = table.slots;
+		Table<V> current = table;
+		Node<V>[] slots = current.slots;
 		int mask = slots.length - 1;
-		int index = (int) HashCommon.mix(key) & mask;
+		int index = current.firstSlot(key);
 		for (;;) {
 			Node<V> node = acquire(slots, index);
 			if (node == null) {
@@ -368,7 +368,7 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 		Table<V> current = table;
 		Node<V>[] slots = current.slots;
 		int mask = slots.length - 1;
-		int index = (int) HashCommon.mix(key) & mask;
+		int index = current.firstSlot(key);
 		int deleted = -1;
 		// The sole writer can read slots with plain loads.
 		for (;;) {
@@ -418,7 +418,7 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 		Table<V> replacement = new Table<>(capacity);
 		for (Node<V> node : old.slots) {
 			if (node != null && node != DELETED) {
-				int index = (int) HashCommon.mix(node.key) & (capacity - 1);
+				int index = replacement.firstSlot(node.key);
 				while (replacement.slots[index] != null) {
 					index = (index + 1) & (capacity - 1);
 				}
@@ -440,7 +440,7 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 		Table<V> current = table;
 		Node<V>[] slots = current.slots;
 		int mask = slots.length - 1;
-		int index = (int) HashCommon.mix(key) & mask;
+		int index = current.firstSlot(key);
 		for (;;) {
 			Node<V> node = slots[index];
 			if (node == null) {
@@ -719,14 +719,21 @@ public final class SingleWriterLong2ObjectMap<V> extends AbstractLong2ObjectMap<
 	}
 
 	private static final class Table<V> {
+		private static final long LONG_PHI = 0x9E3779B97F4A7C15L;
 		private final Node<V>[] slots;
+		private final int shift;
 		private final int limit;
 		private int used;
 
 		@SuppressWarnings("unchecked")
 		private Table(int capacity) {
 			slots = (Node<V>[]) new Node<?>[capacity];
+			shift = Long.SIZE - Integer.numberOfTrailingZeros(capacity);
 			limit = capacity - capacity / 4;
+		}
+
+		private int firstSlot(long key) {
+			return (int) ((key * LONG_PHI) >>> shift);
 		}
 	}
 

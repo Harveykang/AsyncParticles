@@ -122,7 +122,20 @@ public class Diagnostic {
 	}
 
 	public static void illegalBlockEntityStorageAccess() {
-		if (!ThreadUtil.isOnParticleThread() || warnedBlockEntityStorageAccess) {
+		if (!ThreadUtil.isOnParticleThread()) {
+			return;
+		}
+		switch (AsyncTickBehavior.PHASE.get()) {
+			case ANIMATE_TICK -> {
+				errorAsyncAnimateTick(new IllegalStateException("Block entity storage write during animateTick"));
+				return;
+			}
+			case WEATHER_TICK -> {
+				errorAsyncWeatherTick(new IllegalStateException("Block entity storage write during weather tick"));
+				return;
+			}
+		}
+		if (warnedBlockEntityStorageAccess) {
 			return;
 		}
 		warnedBlockEntityStorageAccess = true;
@@ -302,8 +315,8 @@ public class Diagnostic {
 
 	public static void onWorkerEntityLifecycle() {
 		switch (AsyncTickBehavior.PHASE.get()) {
-			case ANIMATE_TICK -> errorAsyncAnimateTick(new IllegalStateException("Attempted to create or remove an entity on a particle thread"));
-			case WEATHER_TICK -> errorAsyncWeatherTick(new IllegalStateException("Attempted to create or remove an entity on a particle thread"));
+			case ANIMATE_TICK -> errorAsyncAnimateTick(new IllegalStateException("Entity lifecycle operation on a particle thread"));
+			case WEATHER_TICK -> errorAsyncWeatherTick(new IllegalStateException("Entity lifecycle operation on a particle thread"));
 			default -> {
 				synchronized (PARTICLE_TICK_ERROR_LOCK) {
 					if (temporaryMark_disableAsyncParticleTick) {
@@ -311,8 +324,8 @@ public class Diagnostic {
 					}
 					temporaryMark_disableAsyncParticleTick = true;
 				}
-				LOGGER.error("[AsyncParticles] A particle thread attempted to create or remove an entity. Temporarily disabling async particle ticking.",
-					new IllegalStateException("Attempted to create or remove an entity on a particle thread"));
+				LOGGER.error("[AsyncParticles] A particle thread attempted an entity lifecycle operation. Temporarily disabling async particle ticking.",
+					new IllegalStateException("Entity lifecycle operation on a particle thread"));
 				sendChat(() -> Component.literal("[AsyncParticles] ").append(
 					Component.translatable("chat.asyncparticles.warn.entity_lifecycle_on_particle_thread",
 						Component.translatable("config.asyncparticles.tick.particleAsyncMode"),

@@ -156,7 +156,7 @@ dependencies {
     modLocalRuntime "maven.modrinth:a-good-place:fabric_1.21-1.2.6"
 
     /* Physics Mod */
-//    modCompileOnly "maven.modrinth:physicsmod:W6xWq9WM" // 3.0.23
+    modCompileOnly "maven.modrinth:physicsmod:aDn7qF9R" // 3.0.33
 //    modLocalRuntime "maven.modrinth:physicsmod:W6xWq9WM" // 3.0.23
 
     /* Subtle Effects */

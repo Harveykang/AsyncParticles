@@ -1,7 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle.gpu_acceleration;
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
-import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightEarlyCompat;
@@ -17,7 +16,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(TextureSheetParticle.class)
-public abstract class MixinTextureSheetParticle extends SingleQuadParticle implements GpuParticleAddon, ParticleAddon {
+public abstract class MixinTextureSheetParticle extends SingleQuadParticle implements GpuParticleAddon {
 	@Shadow
 	protected TextureAtlasSprite sprite;
 	@Unique

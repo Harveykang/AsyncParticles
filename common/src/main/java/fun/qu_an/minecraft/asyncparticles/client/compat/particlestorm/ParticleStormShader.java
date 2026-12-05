@@ -1,11 +1,14 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ShaderCompiler;
 import net.minecraft.client.Camera;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
 
@@ -29,14 +32,14 @@ public final class ParticleStormShader {
 	}
 
 	private record Shader(int program, int partialTick, int cameraOffset,
-						  int cameraRotation, int cameraLeft, int cameraUp) {
+						  int cameraRotation, int cameraLeft, int cameraUp, int portalPlane) {
 	}
 
 	private ParticleStormShader() {
 		cameraRotationShader = createShader("facing_screen_quad.vert");
 		try {
 			normalShader = createShader("common_quad.vert");
-		} catch (RuntimeException | Error exception) {
+		} catch (Throwable exception) {
 			GL20C.glDeleteProgram(cameraRotationShader.program());
 			throw exception;
 		}
@@ -49,6 +52,9 @@ public final class ParticleStormShader {
 					"OldRotation", "RotationAndMode", "Facing"};
 				for (int i = 0; i < attributes.length; i++) {
 					GL20C.glBindAttribLocation(id, i, attributes[i]);
+				}
+				if (ImmPtlEarlyCompat.AVAILABLE) {
+					GL20C.glBindAttribLocation(id, attributes.length, "BoundingBoxCenter");
 				}
 				Backends.glTf.glTransformFeedbackVaryings(id, new String[]{
 					"Position_0", "UV0_0", "Color_0", "UV2_0",
@@ -63,7 +69,8 @@ public final class ParticleStormShader {
 				GL20C.glGetUniformLocation(program, "CameraOffset"),
 				GL20C.glGetUniformLocation(program, "CameraRotation"),
 				GL20C.glGetUniformLocation(program, "CameraLeft"),
-				GL20C.glGetUniformLocation(program, "CameraUp"));
+				GL20C.glGetUniformLocation(program, "CameraUp"),
+				ImmPtlEarlyCompat.AVAILABLE ? GL20C.glGetUniformLocation(program, "ImmPtl_PortalPlane") : -1);
 		} catch (Throwable t) {
 			GL20C.glDeleteProgram(program);
 			throw t;
@@ -71,8 +78,19 @@ public final class ParticleStormShader {
 	}
 
 	public void setup(boolean cameraOnly, Camera camera, float partialTicks, Vec3 snapshotCameraPos) {
+		setup(cameraOnly, camera, partialTicks, snapshotCameraPos, null);
+	}
+
+	public void setup(boolean cameraOnly, Camera camera, float partialTicks, Vec3 snapshotCameraPos, @Nullable Vector4f plane) {
 		Shader selected = cameraOnly ? cameraRotationShader : normalShader;
 		GL20C.glUseProgram(selected.program());
+		if (selected.portalPlane() >= 0) {
+			if (plane == null) {
+				GL20C.glUniform4f(selected.portalPlane(), 0, 0, 0, 1);
+			} else {
+				GL20C.glUniform4f(selected.portalPlane(), plane.x, plane.y, plane.z, plane.w);
+			}
+		}
 		GL20C.glUniform1f(selected.partialTick(), partialTicks);
 		// Apply the shared surface offset once per frame, rather than once per particle.
 		GL20C.glUniform3f(selected.cameraOffset(),

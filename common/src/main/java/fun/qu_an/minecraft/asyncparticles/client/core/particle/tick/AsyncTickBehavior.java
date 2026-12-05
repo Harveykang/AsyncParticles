@@ -9,6 +9,7 @@ import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.DevRuntimeDebug;
+import fun.qu_an.minecraft.asyncparticles.client.config.MixinConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.ParticleCleanupStrategy;
 import fun.qu_an.minecraft.asyncparticles.client.core.Phase;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
@@ -31,6 +32,7 @@ import net.minecraft.world.entity.Entity;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import oshi.SystemInfo;
 import oshi.hardware.CentralProcessor;
 
@@ -86,6 +88,7 @@ public class AsyncTickBehavior {
 	private final TickExceptionHandler exceptionHandler = new TickExceptionHandler(this);
 	private boolean reloadLater;
 	private boolean isTailTick;
+	private boolean lastFrozenStep;
 
 	private final Set<Class<?>> syncAnimationTypes = new ReferenceOpenHashSet<>();
 	private final Set<Class<?>> syncParticleTypes = new ReferenceOpenHashSet<>();
@@ -150,11 +153,15 @@ public class AsyncTickBehavior {
 		tickTaskHelper.waitForCompletion(exceptionHandler::tickExceptionally);
 		this.isTailTick = isTailTick;
 		if (!LevelBundle.isLevelRunning()) {
+			lastFrozenStep = false;
 			return;
 		}
 		TickRateManager tickRate = Minecraft.getInstance().level.tickRateManager();
 		boolean frozen = tickRate.isFrozen();
-		if (frozen && !tickRate.isSteppingForward()) {
+		// Minecraft.tick() consumes the current step after this hook.
+		int remainingSteps = frozen ? tickRate.frozenTicksToRun() : 0;
+		lastFrozenStep = remainingSteps == 1;
+		if (frozen && remainingSteps <= 0) {
 			// Before Minecraft.tick(), runsNormally() still describes the previous tick.
 			if (tickRate.runsNormally() && ConfigHelper.isGpuParticles()) {
 				GpuParticleBehavior.getInstance().publishFrozenSnapshot();
@@ -171,43 +178,38 @@ public class AsyncTickBehavior {
 		}
 	}
 
-	public void prepareCleanupTasks(TaskHelper taskHelper) {
+	public void prepareCleanupTasks(@Nullable TaskHelper taskHelper) {
 		Minecraft mc = Minecraft.getInstance();
 		if (!ConfigHelper.isGpuOnlyAsyncParticleTick()) {
-			Collection<Queue<Particle>> queues = mc.particleEngine.particles.values();
-			for (Queue<Particle> queue : queues) {
-				if (!queue.isEmpty()) {
-					taskHelper.addTask(() -> doParticlesRemoveIf(queue));
-				}
+			Predicate<Particle> filter = this::shouldRemove;
+			for (Queue<Particle> queue : mc.particleEngine.particles.values()) {
+				cleanupQueue(taskHelper, queue, filter);
 			}
 		}
 		if (ConfigHelper.isGpuParticles()) {
-			Collection<Queue<TextureSheetParticle>> gpuQueues = GpuParticleBehavior.getInstance().getGpuParticles().values();
-			for (Queue<TextureSheetParticle> queue : gpuQueues) {
-				if (!queue.isEmpty()) {
-					taskHelper.addTask(() -> doParticlesRemoveIf(queue));
-				}
+			for (Queue<TextureSheetParticle> queue : GpuParticleBehavior.getInstance().getGpuParticles().values()) {
+				cleanupQueue(taskHelper, queue, p -> !p.isAlive());
 			}
 		}
-		Queue<TrackingEmitter> trackingEmitters = mc.particleEngine.trackingEmitters;
-		if (!trackingEmitters.isEmpty()) {
-			taskHelper.addTask(() -> doEmittersRemoveIf(trackingEmitters));
+		cleanupQueue(taskHelper, mc.particleEngine.trackingEmitters, p -> !p.isAlive());
+		if (taskHelper != null) {
+			taskHelper.groupTasks(true);
 		}
-		taskHelper.groupTasks(true);
 	}
 
-	public void doEmittersRemoveIf(Queue<? extends TrackingEmitter> queue) {
+	private void cleanupQueue(@Nullable TaskHelper taskHelper, Queue<? extends Particle> queue, Predicate<Particle> filter) {
 		if (queue.isEmpty()) {
 			return;
 		}
-		doRemoveIf(queue, p -> !p.isAlive());
+		if (taskHelper == null) {
+			doRemoveIf(queue, filter);
+		} else {
+			taskHelper.addTask(() -> doRemoveIf(queue, filter));
+		}
 	}
 
-	public void doParticlesRemoveIf(Collection<? extends Particle> particles) {
-		if (particles.isEmpty()) {
-			return;
-		}
-		doRemoveIf(particles, this::shouldRemove);
+	public void doEmittersRemoveIf(Queue<? extends TrackingEmitter> queue) {
+		doRemoveIf(queue, p -> !p.isAlive());
 	}
 
 	@SuppressWarnings({"unchecked", "rawtypes"})
@@ -252,26 +254,7 @@ public class AsyncTickBehavior {
 					cleanupTaskHelper.submitAll();
 					cleanupTaskHelper.waitForCompletion(ExceptionUtil::toThrowDirectly);
 				} else if (cleanupStrategy == ParticleCleanupStrategy.MAIN_THREAD) {
-					if (!ConfigHelper.isGpuOnlyAsyncParticleTick()) {
-						Collection<Queue<Particle>> queues = mc.particleEngine.particles.values();
-						for (Queue<Particle> queue : queues) {
-							if (!queues.isEmpty()) {
-								doParticlesRemoveIf(queue);
-							}
-						}
-					}
-					if (ConfigHelper.isGpuParticles()) {
-						Collection<Queue<TextureSheetParticle>> gpuQueues = GpuParticleBehavior.getInstance().getGpuParticles().values();
-						for (Queue<TextureSheetParticle> queue : gpuQueues) {
-							if (!gpuQueues.isEmpty()) {
-								doParticlesRemoveIf(queue);
-							}
-						}
-					}
-					Queue<TrackingEmitter> trackingEmitters = mc.particleEngine.trackingEmitters;
-					if (!trackingEmitters.isEmpty()) {
-						doEmittersRemoveIf(trackingEmitters);
-					}
+					prepareCleanupTasks(null);
 				}
 				particlePhase = true;
 				try {
@@ -323,12 +306,17 @@ public class AsyncTickBehavior {
 
 	public void reset() {
 		awaitParticleTasks();
+		lastFrozenStep = false;
 		tickTaskHelper.disposeTasks();
 		cleanupTaskHelper.disposeTasks();
 		syncAnimationTypes.clear();
 		syncAnimationTypes.addAll(ConfigHelper.getSyncAnimationClassesTick());
 		syncParticleTypes.clear();
 		syncParticleTypes.addAll(ConfigHelper.getSyncParticleClassesTick());
+		if (!MixinConfigHelper.isSafeEntityAccess()) {
+			// An unresolved entity target is looked up again on the first vibration tick.
+			syncParticleTypes.add(VibrationSignalParticle.class);
+		}
 		syncParticles.clear();
 		syncGpuParticles.clear();
 	}
@@ -394,6 +382,10 @@ public class AsyncTickBehavior {
 		return isTailTick;
 	}
 
+	public boolean isLastFrozenStep() {
+		return lastFrozenStep;
+	}
+
 	public ExecutorService getExecutor() {
 		return tickTaskHelper.executor();
 	}
@@ -434,19 +426,15 @@ public class AsyncTickBehavior {
 		return syncParticles.computeIfAbsent(renderType, k -> new ReferenceOpenHashSet<>());
 	}
 
-	public boolean isSyncParticle(Particle particle) {
-		Set<Particle> particles;
-		Set<TextureSheetParticle> gpuParticles;
-		ParticleRenderType renderType = particle.getRenderType();
-		return ((particles = syncParticles.get(renderType)) != null && particles.contains(particle))
-			|| (particle instanceof TextureSheetParticle tsp && ((gpuParticles = syncGpuParticles.get(renderType)) != null && gpuParticles.contains(tsp)));
-	}
-
 	@SuppressWarnings("unchecked")
 	public <T extends Particle> Set<T> getSyncGpuParticles(ParticleRenderType renderType) {
 		if (!ThreadUtil.isOnMainThread()) {
 			return (Set<T>) syncGpuParticles.getOrDefault(renderType, Collections.emptySet());
 		}
 		return (Set<T>) syncGpuParticles.computeIfAbsent(renderType, k -> new ReferenceOpenHashSet<>());
+	}
+
+	public Map<ParticleRenderType, Set<TextureSheetParticle>> getSyncGpuParticles() {
+		return syncGpuParticles;
 	}
 }

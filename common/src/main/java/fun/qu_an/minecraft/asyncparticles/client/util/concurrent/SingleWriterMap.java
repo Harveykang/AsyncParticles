@@ -29,7 +29,7 @@ import java.util.function.Function;
  * A traversal may visit a key again if it is removed and reinserted during that traversal.
  * By default the creating thread is the writer. Only the writer may remove through an iterator. Entries do not support {@code setValue}.
  */
-public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
+public class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 	private static final VarHandle SLOT = MethodHandles.arrayElementVarHandle(Object[].class);
 	private static final VarHandle TABLE, NEXT, VALUE, SIZE;
 
@@ -46,7 +46,7 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 	}
 
 	private final BooleanSupplier isWriterThread;
-	private final int initialCapacity;
+	private final int initialBucketCount;
 	private volatile Object[] table = ObjectArrays.EMPTY_ARRAY;
 	private volatile int size;
 	private Set<Entry<K, V>> entries;
@@ -169,19 +169,16 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 	}
 
 	public SingleWriterMap(BooleanSupplier isWriterThread) {
-		this(isWriterThread, 16);
+		this(isWriterThread, 12); // 16 buckets at the default 3/4 load factor.
 	}
 
-	public SingleWriterMap(int initialCapacity) {
-		this(ThreadUtil.currentThreadPredicate(), initialCapacity);
+	public SingleWriterMap(int expectCapacity) {
+		this(ThreadUtil.currentThreadPredicate(), expectCapacity);
 	}
 
-	public SingleWriterMap(BooleanSupplier isWriterThread, int initialCapacity) {
+	public SingleWriterMap(BooleanSupplier isWriterThread, int expectCapacity) {
 		this.isWriterThread = Objects.requireNonNull(isWriterThread);
-		if (initialCapacity < 4 || Integer.bitCount(initialCapacity) != 1) {
-			throw new IllegalArgumentException("Initial capacity must be a power of two and at least 4: " + initialCapacity);
-		}
-		this.initialCapacity = initialCapacity;
+		this.initialBucketCount = HashTableCapacity.forExpectedSize(expectCapacity);
 	}
 
 	public SingleWriterMap(Map<? extends K, ? extends V> source) {
@@ -189,7 +186,7 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 	}
 
 	public SingleWriterMap(BooleanSupplier isWriterThread, Map<? extends K, ? extends V> source) {
-		this(isWriterThread, 16);
+		this(isWriterThread, 0);
 		if (!source.isEmpty()) {
 			putAll(source);
 		}
@@ -207,9 +204,9 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 
 	@Override
 	public V getOrDefault(Object key, V fallback) {
-		if (isWriterThread.getAsBoolean()) {
+		if (!ThreadUtil.X86 && isWriterThread.getAsBoolean()) {
 			Node<K, V> node = find(key, true);
-			return node == null ? fallback : node.readValue(true);
+			return node == null ? fallback : node.getPlainValue();
 		}
 		Node<K, V> node = find(key);
 		return node == null ? fallback : node.getValue();
@@ -217,7 +214,7 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 
 	@Override
 	public boolean containsKey(Object key) {
-		return find(key, isWriterThread.getAsBoolean()) != null;
+		return find(key, !ThreadUtil.X86 && isWriterThread.getAsBoolean()) != null;
 	}
 
 	@Override
@@ -281,12 +278,9 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 		Object[] buckets = (Object[]) TABLE.get(this);
 		int count = size;
 		if (buckets.length == 0) {
-			buckets = new Object[initialCapacity];
+			buckets = new Object[initialBucketCount];
 			table = buckets;
-		} else if (count == buckets.length - (buckets.length >>> 2)) {
-			if (buckets.length == 1 << 30) {
-				throw new IllegalStateException("Map capacity exhausted");
-			}
+		} else if (count == buckets.length - (buckets.length >>> 2) && buckets.length < HashTableCapacity.MAX_BUCKET_COUNT) {
 			buckets = resize(buckets, buckets.length * 2);
 			head = bucketAt(buckets, hash & (buckets.length - 1), true);
 		}
@@ -331,7 +325,7 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 	@Override
 	public V remove(Object key) {
 		Node<K, V> node = removeNode(key, null);
-		return node == null ? null : node.readValue(true);
+		return node == null ? null : node.getPlainValue();
 	}
 
 	private Node<K, V> removeNode(Object key, Node<K, V> expected) {
@@ -354,7 +348,7 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 				}
 				int remaining = size - 1;
 				SIZE.setRelease(this, remaining);
-				if (buckets.length > initialCapacity && remaining <= buckets.length / 8) {
+				if (buckets.length > initialBucketCount && remaining <= buckets.length / 8) {
 					resize(buckets, buckets.length / 2);
 				}
 				return b;
@@ -367,7 +361,7 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 	@Override
 	public boolean remove(Object key, Object value) {
 		Node<K, V> node = find(key);
-		return node != null && Objects.equals(node.readValue(true), value) && removeNode(key, node) != null;
+		return node != null && Objects.equals(node.getPlainValue(), value) && removeNode(key, node) != null;
 	}
 
 	@Override
@@ -381,7 +375,7 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 		Objects.requireNonNull(function);
 		int hash = hash(key);
 		Node<K, V> before = findInBucket(writerBucket(hash), key, hash, true);
-		V value = before == null ? null : before.readValue(true);
+		V value = before == null ? null : before.getPlainValue();
 		if (value != null) {
 			return value;
 		}
@@ -390,7 +384,7 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 		Node<K, V> head = writerBucket(hash);
 		Node<K, V> node = findInBucket(head, key, hash, true);
 		if (node != null) {
-			V current = node.readValue(true);
+			V current = node.getPlainValue();
 			if (current != null || !node.sameEntry(before)) {
 				return current;
 			}
@@ -409,7 +403,7 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 		Object[] buckets = table;
 		for (int i = 0; i < buckets.length; i++) {
 			for (Node<K, V> b = bucketAt(buckets, i, true); b != null; b = b.next(true)) {
-				b.replaceValue(function.apply(b.key, b.readValue(true)));
+				b.replaceValue(function.apply(b.key, b.getPlainValue()));
 			}
 		}
 	}
@@ -466,6 +460,13 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 
 	@Override
 	public void putAll(Map<? extends K, ? extends V> source) {
+		int mappings = source.size();
+		if (mappings == 0) {
+			return;
+		}
+		if (table.length == 0) {
+			table = new Object[Math.max(initialBucketCount, HashTableCapacity.forExpectedSize(mappings))];
+		}
 		for (Entry<? extends K, ? extends V> entry : source.entrySet()) {
 			put(entry.getKey(), entry.getValue());
 		}
@@ -552,12 +553,9 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 		}
 
 		@SuppressWarnings("unchecked")
-		private V readValue(boolean plain) {
-			Object state = plain ? VALUE.get(this) : value;
-			if (state instanceof SharedValue<?> shared) {
-				state = plain ? shared.getPlain() : shared.get();
-			}
-			return (V) state;
+		private V getPlainValue() {
+			Object state = VALUE.get(this);
+			return (V) (state instanceof SharedValue<?> shared ? shared.getPlain() : state);
 		}
 
 		@SuppressWarnings("unchecked")
@@ -596,8 +594,10 @@ public final class SingleWriterMap<K, V> extends AbstractMap<K, V> {
 		}
 
 		@Override
+		@SuppressWarnings("unchecked")
 		public V getValue() {
-			return readValue(false);
+			Object state = value;
+			return (V) (state instanceof SharedValue<?> shared ? shared.get() : state);
 		}
 
 		@Override

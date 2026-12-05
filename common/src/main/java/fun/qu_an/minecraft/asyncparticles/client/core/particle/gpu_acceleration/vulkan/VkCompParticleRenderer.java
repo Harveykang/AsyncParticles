@@ -105,7 +105,7 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 			createIndirectionBuffers(submitSlots, capacity * 4);
 			createComputePipeline();
 			createCommandResources(submitSlots);
-		} catch (RuntimeException | Error e) {
+		} catch (Throwable e) {
 			close();
 			throw e;
 		}
@@ -129,7 +129,7 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 			createTargetBuffers(next, size);
 			createIndirectionBuffers(next, capacity * 4);
 			createCommandResources(next);
-		} catch (RuntimeException | Error e) {
+		} catch (Throwable e) {
 			for (SubmitSlot slot : next) {
 				slot.destroy();
 			}
@@ -279,14 +279,17 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 	public int flushBufferAndSwap(Vec3 prevGpuCamPos) {
 		int pi = processingSrcIdx;
 		SourceSlot source = sourceSlots[pi];
-		int tc = source.tickCount;
+		int tc = isMapped() ? source.tickCount : 0;
 		int ac = Math.min(capacity, pendingAppends.size());
 		if (ac > 0) {
 			if (!isMapped()) {
+				source.layerBatches.clear();
+				source.tickCount = 0;
+				source.prepared = false;
 				source.camPosition = prevGpuCamPos;
 				prepareBuffer();
 			}
-			extractAppendParticles(ac, pendingAppends, source.layerBatches);
+			extractAppendParticles(source.camPosition, pendingAppends, source.layerBatches);
 		}
 
 		// Reset for next frame
@@ -300,15 +303,15 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 		return Math.max(tc, ac);
 	}
 
-	private void extractAppendParticles(int appendCount, List<TextureSheetParticle> pending, List<LayerBatch> batches) {
+	private void extractAppendParticles(Vec3 camPos, List<TextureSheetParticle> pending, List<LayerBatch> batches) {
+		int end = pending.size();
+		int appendCount = Math.min(capacity, end);
 		int vertexSize = inputFormat.getVertexSize();
-		int pi = processingSrcIdx;
-		SourceSlot sourceSlot = sourceSlots[pi];
 		int offset = capacity * vertexSize;
 		long bufferAddress = MemoryUtil.memAddress(mappedBuffer) + offset;
 
 		Map<IParticleBatchKey, List<TextureSheetParticle>> layerMap = new Object2ReferenceOpenHashMap<>();
-		for (int i = 0; i < appendCount; i++) {
+		for (int i = end - appendCount; i < end; i++) {
 			TextureSheetParticle p = pending.get(i);
 			layerMap.computeIfAbsent(particlePipeline.batchKey(p), a -> new ReferenceArrayList<>()).add(p);
 		}
@@ -329,13 +332,12 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 				}
 				int layerAppend = list.size();
 				if (batch == null) {
-					batch = particlePipeline.createBatch(key, sourceSlot.camPosition);
-					batch.tickOffset = sourceSlot.tickCount;
+					batch = particlePipeline.createBatch(key, camPos);
 					batches.add(batch);
 				}
 				batch.appendOffset = baseCount;
 				batch.appendCount = layerAppend;
-				particlePipeline.extractBatch(pipelineState, list, batch, address, bufferAddress + baseWrite, sourceSlot.camPosition, true);
+				particlePipeline.extractBatch(pipelineState, list, batch, address, bufferAddress + baseWrite, camPos, true);
 				baseWrite += layerAppend * vertexSize;
 				baseCount += layerAppend;
 			}
@@ -374,10 +376,14 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 			final long address = stack.nmalloc(vertexSize);
 			for (Map.Entry<IParticleBatchKey, Collection<TextureSheetParticle>> entry : particlePipeline.groupParticles(particles).entrySet()) {
 				Collection<TextureSheetParticle> collection = entry.getValue();
-				if (baseCount + collection.size() > capacity) {
+				int size = collection.size();
+				if (size == 0) {
+					continue;
+				}
+				if (baseCount + size > capacity) {
 					throw new IllegalStateException("Particle limit exceeded! particle limit: " + capacity
 						+ ", baseCount: " + baseCount
-						+ ", collection size: " + collection.size());
+						+ ", collection size: " + size);
 				}
 
 				LayerBatch batch = particlePipeline.createBatch(entry.getKey(), camPos);
@@ -412,7 +418,6 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 		}
 		if (!Renderer.isRecording()) {
 			reuseCondition = null;
-			renderSrcIdx = -1;
 			return;
 		}
 		if (isShouldSkip()) {
@@ -626,7 +631,9 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 		renderSrcIdx = publishedSlot;
 		renderSubmitIdx = -1;
 		reuseCondition = null;
-		mappedBuffer = wasMapped ? sourceSlots[processingSrcIdx].buffer.mapped : null;
+		if (wasMapped) {
+			prepareBuffer(); // Wait for the resize copy before the CPU can overwrite this slot.
+		}
 	}
 
 	@Override
@@ -733,7 +740,7 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 					PointerBuffer pointer = stack.mallocPointer(1);
 					Vulkan.checkResult(VK10.vkMapMemory(device, memory, 0, size, 0, pointer), "Map particle memory");
 					mapped = pointer.getByteBuffer(0, size);
-				} catch (RuntimeException | Error e) {
+				} catch (Throwable e) {
 					VK10.vkDestroyBuffer(device, handle, null);
 					VK10.vkFreeMemory(device, allocated, null);
 					throw e;

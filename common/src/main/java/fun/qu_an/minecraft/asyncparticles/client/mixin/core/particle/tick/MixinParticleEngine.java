@@ -107,25 +107,21 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 			// although it's nearly impossible.
 			try (var ignored = pending.lock()) {
 				while ((particle = pending.pollNoLock()) != null) {
-					this.particles.computeIfAbsent(particle.getRenderType(), renderType -> {
-						Queue<Particle> queue1 = ParticleHelper.newParticleQueue();
-						if (asyncAll && !tickBehavior.shouldSyncRenderType(renderType.getClass())) {
-							AsyncTickBehavior.getInstance().getTickTaskManager()
-								.addTask(() -> tickParticleList(queue1));
-						}
+					ParticleRenderType type = particle.getRenderType();
+					this.particles.computeIfAbsent(type, renderType -> {
 						if (ModListHelper.FABRIC_PORTING_LIB_BASE_LOADED) {
 							asyncparticle$addRenderType(renderType);
 						}
-						return queue1;
+						return ParticleHelper.newParticleQueue();
 					}).add(particle);
 					if (tickAsync
 //					&& ConfigHelper.isAsyncTickParticle() // tested in asyncparticles$canTickAsync()
 						&& tickBehavior.shouldSync(particle)
-						&& !tickBehavior.shouldSyncRenderType(particle.getRenderType().getClass())) {
+						&& !tickBehavior.shouldSyncRenderType(type.getClass())) {
 						if (ConfigHelper.isGpuParticles() && GpuParticleBehavior.getInstance().canRenderFast(particle)) {
-							tickBehavior.getSyncGpuParticles(particle.getRenderType()).add(particle);
+							tickBehavior.getSyncGpuParticles(type).add(particle);
 						} else if (asyncAll) {
-							tickBehavior.getSyncParticles(particle.getRenderType()).add(particle);
+							tickBehavior.getSyncParticles(type).add(particle);
 						}
 					}
 				}
@@ -150,48 +146,47 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 			return;
 		}
 		boolean isGpu = ParticleHelper.GPU_PARTICLE_PHASE.getBoolean();
-		boolean isAsync = ThreadUtil.isOnParticleTickerThread();
-		if (isAsync && ConfigHelper.isSplitParticleTick()) {
-			// assert this instanceof AsyncTickableParticleGroup
-			TickParticleRecursiveAction.execute((ParticleEngine) (Object) this, collection.spliterator(), isGpu);
-			return;
-		}
+		boolean isAsync = ThreadUtil.isOnParticleThread();
 		AsyncTickBehavior tickBehavior = AsyncTickBehavior.getInstance();
 		Set<Particle> syncParticles = null;
+		if (isAsync) {
+			Particle first = collection instanceof Queue<Particle> queue ? queue.element() : collection.iterator().next();
+			ParticleRenderType type = first.getRenderType();
+			Set<Particle> sync = isGpu ? tickBehavior.getSyncGpuParticles(type) : tickBehavior.getSyncParticles(type);
+			if (!sync.isEmpty()) {
+				syncParticles = sync;
+			}
+			if (ConfigHelper.isSplitParticleTick()) {
+				// assert this instanceof AsyncTickableParticleGroup
+				TickParticleRecursiveAction.execute((ParticleEngine) (Object) this, collection.spliterator(), isGpu, syncParticles);
+				return;
+			}
+		}
 		for (Particle particle : collection) {
 			if (!particle.isAlive()) {
 				Utils.DUMMY_ITERATOR.remove();
 				continue;
 			}
-			ParticleAddon particleAddon = (ParticleAddon) particle;
-			boolean isSyncParticle;
+			if (syncParticles != null && syncParticles.contains(particle)) {
+				continue;
+			}
 			// Skip the first tick after the particle is added to the queue.
 			// GPU particles don't skip the first tick, but skip the first refresh.
 			// skip the first refresh will fix black destruction gpu particles.
-			boolean shouldTick;
-			if (!isAsync) {
-				isSyncParticle = false;
-				shouldTick = true;
-			} else {
-				if (syncParticles == null) {
-					syncParticles = isGpu ? tickBehavior.getSyncGpuParticles(particle.getRenderType()) : tickBehavior.getSyncParticles(particle.getRenderType());
-				}
-				isSyncParticle = syncParticles.contains(particle);
-				shouldTick = !isSyncParticle && (!particleAddon.asyncparticles$isTicked() || isGpu);
-			}
-			if (shouldTick) {
+			if (isGpu || !isAsync || !((ParticleAddon) particle).asyncparticles$isTicked()) {
 				try {
 					tickParticle(particle);
 				} catch (Throwable t) {
-					if (AsyncTickBehavior.getInstance().getExceptionHandler().onTickParticleException(particle, t)) {
+					if (tickBehavior.getExceptionHandler().onTickParticleException(particle, t)) {
 						break;
 					}
 				}
-				particleAddon.asyncparticles$setTicked();
+				if (isGpu) {
+					continue;
+				}
+				((ParticleAddon) particle).asyncparticles$setTicked();
 			}
-			if (!isSyncParticle) {
-				((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
-			}
+			((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
 		}
 		if (!isAsync) { // sync tick
 			// The owning queue updates group counts through ParticleHelper.onEvict.

@@ -1,12 +1,15 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
+import com.google.common.collect.ImmutableList;
 import com.llamalad7.mixinextras.expression.Definition;
 import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.AsyncReadArrayList;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.EntityIndexRequests;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SingleWriterClassCache;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.util.ClassInstanceMultiMap;
@@ -21,8 +24,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
-@Mixin(value = ClassInstanceMultiMap.class, priority = 9000)
+@Mixin(value = ClassInstanceMultiMap.class, priority = 1500)
 public class MixinClassInstanceMultiMap_SafeEntityAccess_On {
 	@Final
 	@Mutable
@@ -39,9 +44,13 @@ public class MixinClassInstanceMultiMap_SafeEntityAccess_On {
 		if (!ThreadUtil.isOnMainThread()) {
 			return;
 		}
-		AsyncReadArrayList<?> instances = new AsyncReadArrayList<>(allInstances, true, ThreadUtil::isOnMainThread);
-		allInstances = instances;
-		byClass = new SingleWriterClassCache(byClass, baseClass, instances);
+		if (!ModListHelper.ASYNC_LOADED || !(allInstances instanceof CopyOnWriteArrayList<?>)) {
+			AsyncReadArrayList<?> instances = new AsyncReadArrayList<>(allInstances, true, ThreadUtil::isOnMainThread);
+			allInstances = instances;
+			if (!(byClass instanceof ConcurrentMap<?, ?>)) {
+				byClass = new SingleWriterClassCache(byClass, baseClass, instances);
+			}
+		}
 	}
 
 	@Definition(id = "baseClass", field = "Lnet/minecraft/util/ClassInstanceMultiMap;baseClass:Ljava/lang/Class;")
@@ -61,7 +70,9 @@ public class MixinClassInstanceMultiMap_SafeEntityAccess_On {
 	@WrapMethod(method = "find")
 	private <T> Collection<T> asyncparticles$find(Class<T> type, Operation<Collection<T>> original) {
 		if (!ThreadUtil.isOnClientTickThread() || !(byClass instanceof SingleWriterClassCache cache)) {
-			return original.call(type);
+			Collection<T> result = original.call(type);
+			return ModListHelper.ASYNC_LOADED && ThreadUtil.isOnParticleThread()
+				&& !(byClass.get(type) instanceof CopyOnWriteArrayList<?>) ? ImmutableList.copyOf(result) : result;
 		}
 		if (((AsyncReadArrayList<?>) allInstances).isOwnerThread()) {
 			int generation = cache.generation();
@@ -69,6 +80,7 @@ public class MixinClassInstanceMultiMap_SafeEntityAccess_On {
 			// Some mods put a list then return that same local list, ignoring Map.put's result.
 			return generation == cache.generation() ? result : cache.readView(type);
 		}
-		return cache.readView(type);
+		Collection<T> cached = cache.cachedReadView(type);
+		return cached != null ? cached : EntityIndexRequests.requestIndex(cache, type, (ClassInstanceMultiMap<?>) (Object) this);
 	}
 }

@@ -12,6 +12,11 @@ import java.nio.ByteBuffer;
 import java.util.List;
 
 public interface IVkParticlePipeline<C> extends IParticlePipeline<C> {
+	int VK_CAMERA_POS_OFFSET = (1 + 3 + 3) * Float.BYTES;
+	int VK_GROUP_OFFSET = VK_CAMERA_POS_OFFSET + 3 * Float.BYTES;
+	int VK_BASE_PUSH_CONSTANT_BYTES = VK_GROUP_OFFSET + Integer.BYTES;
+	int VK_CLIP_PLANE_BYTES = 4 * Float.BYTES;
+
 	/**
 	 * Creates renderer-local CPU state, or null when the strategy needs none.
 	 */
@@ -25,7 +30,14 @@ public interface IVkParticlePipeline<C> extends IParticlePipeline<C> {
 	}
 
 	default int getVkPushConstantSize() {
-		return 44;
+		return VK_BASE_PUSH_CONSTANT_BYTES;
+	}
+
+	static void putVkBatch(ByteBuffer constants, Vec3 origin, Vec3 camera, int groupOffset, float yBias) {
+		constants.putFloat(VK_CAMERA_POS_OFFSET, (float) (origin.x - camera.x));
+		constants.putFloat(VK_CAMERA_POS_OFFSET + Float.BYTES, (float) (origin.y - camera.y) + yBias);
+		constants.putFloat(VK_CAMERA_POS_OFFSET + 2 * Float.BYTES, (float) (origin.z - camera.z));
+		constants.putInt(VK_GROUP_OFFSET, groupOffset);
 	}
 
 	VkLayoutResult buildVkLayout(List<LayerBatch> batches, int particleLimit);

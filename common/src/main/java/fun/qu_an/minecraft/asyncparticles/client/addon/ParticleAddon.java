@@ -9,8 +9,6 @@ public interface ParticleAddon {
 	void asyncparticles$setTicked();
 	void asyncparticles$resetTicked();
 	boolean asyncparticles$isTicked();
-	void asyncparticles$setRenderSync();
-	boolean asyncparticles$isRenderSync();
 
 	/**
 	 * NeoForge getRenderBoundingBox()

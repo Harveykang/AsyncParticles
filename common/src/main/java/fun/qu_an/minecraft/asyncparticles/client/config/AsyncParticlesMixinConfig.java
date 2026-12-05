@@ -72,6 +72,9 @@ public class AsyncParticlesMixinConfig {
 			}
 			case 2, 3 -> {
 				configObj.safeEntityAccess |= MixinConfigObj.getBoolean(properties, "safeClassInstanceMultiMap", false);
+				if (!properties.containsKey("polytone$MixinEnabled")) {
+					configObj.polytone$MixinEnabled = MixinConfigObj.getBoolean(properties, "polytone$CompatEnabled", configObj.polytone$MixinEnabled);
+				}
 				configObj.safeLegacyRandom = false;
 			}
 			case 1 -> configObj.safeLegacyRandom = false;
@@ -131,7 +134,7 @@ public class AsyncParticlesMixinConfig {
 
 		int version = 0;
 		boolean safeEntityAccess = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
-			MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED || IMMERSIVE_PORTALS_LOADED;
+			MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED || IMMERSIVE_PORTALS_LOADED || POLYTONE_LOADED;
 		boolean safeBlockEntityMap = false;
 		boolean safeLegacyRandom = false;
 		boolean immersivePortals$MixinEnabled = true;

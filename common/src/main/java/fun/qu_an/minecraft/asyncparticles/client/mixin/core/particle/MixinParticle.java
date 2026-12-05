@@ -3,19 +3,15 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle;
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.LightCachedParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
-import fun.qu_an.minecraft.asyncparticles.client.util.FrustumUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.world.phys.AABB;
-import org.spongepowered.asm.mixin.*;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(Particle.class)
 public abstract class MixinParticle implements ParticleAddon, GpuParticleAddon, LightCachedParticleAddon {
-	@Unique
-	private static final int RENDER_FLAG_SYNC = 1;
 	@Unique
 	private static final int RENDER_FLAG_ENABLE_CULL = 2;
 
@@ -60,16 +56,6 @@ public abstract class MixinParticle implements ParticleAddon, GpuParticleAddon, 
 	@Override
 	public boolean asyncparticles$isTicked() {
 		return this.asyncparticles$ticked;
-	}
-
-	@Override
-	public void asyncparticles$setRenderSync() {
-		asyncparticles$renderFlag |= RENDER_FLAG_SYNC;
-	}
-
-	@Override
-	public boolean asyncparticles$isRenderSync() {
-		return (asyncparticles$renderFlag & RENDER_FLAG_SYNC) != 0;
 	}
 
 	@Override

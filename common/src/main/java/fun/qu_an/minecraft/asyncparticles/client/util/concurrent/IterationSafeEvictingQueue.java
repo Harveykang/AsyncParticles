@@ -214,10 +214,10 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 	}
 
 	private Object[] grow(Object[] fullRing) {
-		int newCapacity = fullRing.length << 1;
-		if (newCapacity > this.maxCapacityPowerOfTwo) {
-			throw new IllegalStateException("Cannot increase capacity beyond max capacity " + maxCapacityPowerOfTwo + " : " + newCapacity);
+		if (fullRing.length >= maxCapacityPowerOfTwo) {
+			throw new IllegalStateException("Cannot grow queue beyond " + maxCapacityPowerOfTwo);
 		}
+		int newCapacity = fullRing.length << 1;
 		int head = this.head;
 		int first = fullRing.length - head;
 		Object[] a = new Object[newCapacity];

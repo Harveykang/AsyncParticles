@@ -7,21 +7,11 @@ import net.minecraft.client.Minecraft;
 import java.util.function.BooleanSupplier;
 
 public class ThreadUtil {
+	public static final boolean X86 = com.sun.jna.Platform.isIntel();
+
 	public static void assertNotParticleThread() {
 		if (isOnParticleThread()) {
 			throw new IllegalStateException("Cannot call this method from particle thread");
-		}
-	}
-
-	public static void assertNotParticleTickerThread() {
-		if (isOnParticleTickerThread()) {
-			throw new IllegalStateException("Cannot call this method from particle ticker thread");
-		}
-	}
-
-	public static void assertParticleTickerThread() {
-		if (!isOnParticleTickerThread()) {
-			throw new IllegalStateException("Cannot call this method from NON particle ticker thread");
 		}
 	}
 
@@ -30,12 +20,8 @@ public class ThreadUtil {
 		return tClass == AsyncTickerThread.class;
 	}
 
-	public static boolean isOnParticleTickerThread() {
-		return Thread.currentThread().getClass() == AsyncTickerThread.class;
-	}
-
 	public static boolean isOnClientTickThread() {
-		return isOnMainThread() || isOnParticleTickerThread();
+		return isOnMainThread() || isOnParticleThread();
 	}
 
 	public static void runOnClient(Runnable runnable) {

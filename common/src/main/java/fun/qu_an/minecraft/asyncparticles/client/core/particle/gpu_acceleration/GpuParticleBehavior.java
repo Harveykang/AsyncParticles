@@ -150,6 +150,7 @@ public class GpuParticleBehavior {
 	@ApiStatus.Internal
 	public void initRendering() {
 		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+//		frustum = new Frustum(camera.getCullFrustum()).offset(-3);
 		perTickCameraPos = camera.getPosition();
 	}
 
@@ -159,6 +160,7 @@ public class GpuParticleBehavior {
 				renderer.flushBufferAndSwap(getPerTickCameraPos());
 			} catch (MappingFailure failure) {
 				onMappingFailure(failure);
+				return;
 			}
 			if (ModListHelper.SODIUM_LOADED) {
 				SodiumSpriteTracker.publish();
@@ -168,42 +170,42 @@ public class GpuParticleBehavior {
 
 	public int flushBufferAndSwap() {
 		ThreadUtil.assertOnMainThread();
-		if (renderer != null) {
-			if (!renderer.isMapped() && !renderer.isShouldSkip()) {
-				// A freeze can publish the batch early, so keep its capacity until the next write buffer is ready.
+		if (renderer == null) {
+			return 0;
+		}
+		int pendingAppends = renderer.pendingAppendCount();
+		if (!renderer.isMapped()) {
+			if (!renderer.isShouldSkip()) {
+				// Keep the snapshot already published by a freeze.
 				return capacity;
 			}
-			int requiredAppends = Math.min(ConfigHelper.getParticleLimit(), renderer.pendingAppendCount());
-			if (requiredAppends > capacity) {
-				int require = 0;
-				for (Queue<TextureSheetParticle> q : getGpuParticles().values()) {
-					require += q.size();
-				}
-				int capacity = ParticleBufferCapacity.roundUp(Math.max(require, requiredAppends));
-				renderer.resize(capacity, false);
-				this.capacity = capacity;
+			if (pendingAppends == 0) {
+				return 0;
 			}
-			int count = renderer.flushBufferAndSwap(getPerTickCameraPos());
-			if (ModListHelper.SODIUM_LOADED) {
-				SodiumSpriteTracker.publish();
-			}
-			return count;
 		}
-		return 0;
+		int requiredAppends = Math.min(ConfigHelper.getParticleLimit(), pendingAppends);
+		if (requiredAppends > capacity) {
+			int newCapacity = ParticleBufferCapacity.roundUp(Math.max(countGpuParticles(), requiredAppends));
+			renderer.resize(newCapacity, false);
+			capacity = newCapacity;
+		}
+		int count = renderer.flushBufferAndSwap(getPerTickCameraPos());
+		if (ModListHelper.SODIUM_LOADED) {
+			SodiumSpriteTracker.publish();
+		}
+		return count;
 	}
 
 	@ApiStatus.Internal
-	public void setUpNextTickRendering(int required) {
+	public void setupNextTickRendering(int required) {
 		int capacity = getNextCapacity(required);
 		if (capacity != this.capacity) {
 			if (renderer != null) {
-				renderer.resize(capacity);
+				renderer.resize(capacity, !AsyncTickBehavior.getInstance().isLastFrozenStep());
 			}
 			this.capacity = capacity;
 		}
-		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-//		frustum = new Frustum(camera.getCullFrustum()).offset(-3);
-		perTickCameraPos = camera.getPosition();
+		initRendering();
 	}
 
 	private int getNextCapacity(int required) {
@@ -219,6 +221,14 @@ public class GpuParticleBehavior {
 
 	public Map<ParticleRenderType, Queue<TextureSheetParticle>> getGpuParticles() {
 		return gpuParticles;
+	}
+
+	public int countGpuParticles() {
+		int count = 0;
+		for (Queue<?> queue : gpuParticles.values()) {
+			count += queue.size();
+		}
+		return count;
 	}
 
 	public void beginFrame(float deltaPartialTick) {

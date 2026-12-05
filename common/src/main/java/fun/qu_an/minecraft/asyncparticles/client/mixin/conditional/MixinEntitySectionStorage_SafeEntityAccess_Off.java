@@ -1,7 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
 import com.bawnorton.mixinsquared.TargetHandler;
-import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.EntityStorageHelper;
@@ -14,7 +13,6 @@ import net.minecraft.world.level.entity.EntitySectionStorage;
 import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.Collections;
 import java.util.function.Function;
@@ -26,11 +24,6 @@ public class MixinEntitySectionStorage_SafeEntityAccess_Off<T extends EntityAcce
 	@WrapMethod(method = "getSection")
 	private EntitySection<T> onGetSection(long pos, Operation<EntitySection<T>> original) {
 		return EntityStorageHelper.isReadBlocked() ? null : original.call(pos);
-	}
-
-	@WrapMethod(method = "count")
-	private int onCount(Operation<Integer> original) {
-		return EntityStorageHelper.isReadBlocked() ? 0 : original.call();
 	}
 
 	@WrapMethod(method = "getAllChunksWithExistingSections")
@@ -70,15 +63,5 @@ public class MixinEntitySectionStorage_SafeEntityAccess_Off<T extends EntityAcce
 	@WrapMethod(method = "lithium$IterateEntitiesInTrackedSections()Ljava/lang/Iterable;", remap = false, require = 0, expect = 0)
 	private Iterable<T> onTrackedEntities(Operation<Iterable<T>> original) {
 		return EntityStorageHelper.isReadBlocked() ? Collections.emptyList() : original.call();
-	}
-
-	@Dynamic
-	@TargetHandler(
-		mixin = "com.axalotl.async.common.mixin.entity.movement.EntitySectionStorageMixin",
-		name = "getExistingSections"
-	)
-	@ModifyReturnValue(method = "@MixinSquared:Handler", at = @At("RETURN"), remap = false, require = 0, expect = 0)
-	private Stream<EntitySection<T>> onGetExistingSections(Stream<EntitySection<T>> sections) {
-		return EntityStorageHelper.isReadBlocked() ? Stream.empty() : sections;
 	}
 }

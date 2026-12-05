@@ -24,11 +24,6 @@ public class MixinEntityLookup_SafeEntityAccess_Off<T extends EntityAccess> {
 		return EntityStorageHelper.isReadBlocked() ? null : original.call(uuid);
 	}
 
-	@WrapMethod(method = "count")
-	private int onCount(Operation<Integer> original) {
-		return EntityStorageHelper.isReadBlocked() ? 0 : original.call();
-	}
-
 	@WrapMethod(method = "getEntities")
 	private <U extends T> void onGetEntities(EntityTypeTest<T, U> type,
 			AbortableIterationConsumer<U> consumer, Operation<Void> original) {

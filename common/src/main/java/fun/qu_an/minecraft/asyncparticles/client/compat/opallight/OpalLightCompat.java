@@ -2,6 +2,7 @@ package fun.qu_an.minecraft.asyncparticles.client.compat.opallight;
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
@@ -38,7 +39,7 @@ public final class OpalLightCompat {
 			if (!colors.isEmpty()) {
 				try {
 					DESTRUCTION_SAMPLER.prepare(level, pos, state, colors);
-				} catch (RuntimeException | Error e) {
+				} catch (Throwable e) {
 					DESTRUCTION_SAMPLER.clear();
 					throw e;
 				}
@@ -83,11 +84,16 @@ public final class OpalLightCompat {
 		double x = particle.x, y = particle.y, z = particle.z;
 		OpalLightParticleAddon addon = (OpalLightParticleAddon) particle;
 		int cachedColor = addon.asyncparticles$getCachedColor();
-		// Append displays the birth snapshot. Consume its color only during the first regular extraction.
-		if (!append && cachedColor != 0) {
-			addon.asyncparticles$setCachedColor(0);
+		long color = 0L;
+		if (cachedColor != 0) {
+			// Keep the destruction color through appends and the final frozen snapshot.
+			if (!append && !AsyncTickBehavior.getInstance().isLastFrozenStep()) {
+				addon.asyncparticles$setCachedColor(0);
+			}
+			if (ConfigHelper.isOpalLightDestructionColorPrediction()) {
+				color = unpackColor(cachedColor);
+			}
 		}
-		long color;
 		float skyBrightness;
 		float ambientLight;
 		if (ThreadUtil.isOnMainThread()) {
@@ -95,10 +101,7 @@ public final class OpalLightCompat {
 			if (colors.isEmpty()) {
 				return;
 			}
-			long initialColor = ConfigHelper.isOpalLightDestructionColorPrediction() ? unpackColor(cachedColor) : 0L;
-			if (initialColor != 0L) {
-				color = initialColor;
-			} else {
+			if (color == 0L) {
 				color = colors.sample(x, y, z);
 				if (color == 0L) {
 					return;
@@ -111,10 +114,7 @@ public final class OpalLightCompat {
 			if (current == null || current.level() != level) {
 				return;
 			}
-			long initialColor = ConfigHelper.isOpalLightDestructionColorPrediction() ? unpackColor(cachedColor) : 0L;
-			if (initialColor != 0L) {
-				color = initialColor;
-			} else {
+			if (color == 0L) {
 				color = SAMPLERS.get().sample(current, x, y, z);
 				if (color == 0L) {
 					return;

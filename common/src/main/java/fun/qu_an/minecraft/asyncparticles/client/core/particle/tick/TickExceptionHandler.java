@@ -51,7 +51,7 @@ public class TickExceptionHandler {
 	 * @return Should break the tick loop
 	 */
 	public boolean onTickParticleException(Particle particle, Throwable t) {
-		if (!ThreadUtil.isOnParticleTickerThread() || !(t instanceof Exception e)) {
+		if (!ThreadUtil.isOnParticleThread() || !(t instanceof Exception e)) {
 			throw constructCrashReport(particle, t);
 		}
 		LevelBundle levelBundle = AsyncTickBehavior.getInstance().getLevelBundle();

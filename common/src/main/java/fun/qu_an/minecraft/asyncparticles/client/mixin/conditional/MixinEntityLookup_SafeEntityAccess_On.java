@@ -2,7 +2,8 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
+import fun.qu_an.minecraft.asyncparticles.client.compat.async.AsyncCompat;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SingleWriterInt2ObjectLinkedMap;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SingleWriterMap;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
@@ -19,8 +20,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentMap;
 
-@Mixin(value = EntityLookup.class, priority = 9000)
+@Mixin(EntityLookup.class)
 public class MixinEntityLookup_SafeEntityAccess_On<T extends EntityAccess> {
 	@Shadow
 	@Final
@@ -31,17 +33,21 @@ public class MixinEntityLookup_SafeEntityAccess_On<T extends EntityAccess> {
 	@Mutable
 	private Map<UUID, T> byUuid;
 
-	@Inject(method = "<init>", at = @At("RETURN"))
+	@Inject(method = "<init>", order = 1500, at = @At("RETURN"))
 	private void onInit(CallbackInfo ci) {
 		if (!ThreadUtil.isOnMainThread()) {
 			return;
 		}
-		byId = new SingleWriterInt2ObjectLinkedMap<>(ThreadUtil::isOnMainThread, byId);
-		byUuid = new SingleWriterMap<>(ThreadUtil::isOnMainThread, byUuid);
+		if (!ModListHelper.ASYNC_LOADED || !AsyncCompat.isConcurrent(byId)) {
+			byId = new SingleWriterInt2ObjectLinkedMap<>(ThreadUtil::isOnMainThread, byId);
+		}
+		if (!(byUuid instanceof ConcurrentMap<?, ?>)) {
+			byUuid = new SingleWriterMap<>(ThreadUtil::isOnMainThread, byUuid);
+		}
 	}
 
 	@WrapMethod(method = "getEntity(Ljava/util/UUID;)Lnet/minecraft/world/level/entity/EntityAccess;")
 	private T onGetEntity(UUID uuid, Operation<T> original) {
-		return uuid == null && byId instanceof SingleWriterInt2ObjectLinkedMap<?> ? null : original.call(uuid);
+		return uuid == null && ThreadUtil.isOnClientTickThread() ? null : original.call(uuid);
 	}
 }

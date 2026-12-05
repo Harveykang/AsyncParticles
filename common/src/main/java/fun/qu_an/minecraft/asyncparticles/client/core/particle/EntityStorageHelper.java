@@ -11,4 +11,12 @@ public class EntityStorageHelper {
 		Diagnostic.illegalEntityStorageAccess();
 		return true;
 	}
+
+	public static boolean isBeWriteApproved() {
+		if (!ThreadUtil.isOnParticleThread()) {
+			return true;
+		}
+		Diagnostic.illegalBlockEntityStorageAccess();
+		return false;
+	}
 }

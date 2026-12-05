@@ -1,5 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
+import fun.qu_an.minecraft.asyncparticles.client.compat.async.AsyncCompat;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SingleWriterLong2ObjectMap;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SingleWriterLongSortedSet;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
@@ -13,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(value = EntitySectionStorage.class, priority = 9000)
+@Mixin(value = EntitySectionStorage.class, priority = 1500)
 public class MixinEntitySectionStorage_SafeEntityAccess_On<T extends EntityAccess> {
 	@Shadow
 	@Final
@@ -29,9 +31,13 @@ public class MixinEntitySectionStorage_SafeEntityAccess_On<T extends EntityAcces
 		if (!ThreadUtil.isOnMainThread()) {
 			return;
 		}
-		sections = new SingleWriterLong2ObjectMap<>(ThreadUtil::isOnMainThread, sections);
-		LongSortedSet ids = new SingleWriterLongSortedSet(ThreadUtil::isOnMainThread);
-		ids.addAll(sectionIds);
-		sectionIds = ids;
+		if (!ModListHelper.ASYNC_LOADED || !AsyncCompat.isConcurrent(sections)) {
+			sections = new SingleWriterLong2ObjectMap<>(ThreadUtil::isOnMainThread, sections);
+		}
+		if (!ModListHelper.ASYNC_LOADED || !AsyncCompat.isConcurrent(sectionIds)) {
+			LongSortedSet ids = new SingleWriterLongSortedSet(ThreadUtil::isOnMainThread);
+			ids.addAll(sectionIds);
+			sectionIds = ids;
+		}
 	}
 }

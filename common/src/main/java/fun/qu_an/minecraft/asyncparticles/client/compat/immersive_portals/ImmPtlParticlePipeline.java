@@ -19,16 +19,13 @@ import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.vulkanmod.vulkan.Renderer;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
-import org.lwjgl.vulkan.VK10;
-import org.lwjgl.vulkan.VkCommandBuffer;
-import org.lwjgl.vulkan.VkPipelineShaderStageCreateInfo;
-import org.lwjgl.vulkan.VkSpecializationInfo;
-import org.lwjgl.vulkan.VkSpecializationMapEntry;
+import org.lwjgl.vulkan.*;
 import qouteall.imm_ptl.core.mixin.client.particle.IEParticle;
 import qouteall.q_misc_util.my_util.Plane;
 
@@ -41,6 +38,24 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 	IVkParticlePipeline<ImmPtlParticlePipeline.State> {
 	private static final float REGION_SIZE = 512.0f;
 	private static final ParticleVertexFormat INPUT = ParticleVertexFormats.RAW_PARTICLE.append(ParticleVertexFormats.VEC3F);
+
+	public static Vector4f planeRelativeTo(@Nullable Plane clippingPlane, Vec3 origin, Vector4f equation) {
+		if (clippingPlane == null) {
+			return equation.set(0, 0, 0, 1);
+		}
+		Vec3 n = clippingPlane.normal();
+		Vec3 p = clippingPlane.pos();
+		// PortalLike.isOnDestinationSide(center, 0.5), in snapshot-relative coordinates.
+		double w = (origin.x - p.x) * n.x + (origin.y - p.y) * n.y + (origin.z - p.z) * n.z - 0.5;
+		return equation.set((float) n.x, (float) n.y, (float) n.z, (float) w);
+	}
+
+	public static void enablePortalClipping(VkPipelineShaderStageCreateInfo stage, MemoryStack stack) {
+		VkSpecializationMapEntry.Buffer entry = VkSpecializationMapEntry.calloc(1, stack)
+			.constantID(0).size(Integer.BYTES); // PORTAL_CLIPPING
+		stage.pSpecializationInfo(VkSpecializationInfo.calloc(stack).pMapEntries(entry)
+			.pData(stack.malloc(Integer.BYTES).putInt(0, VK10.VK_TRUE)));
+	}
 
 	@Override
 	public ParticleVertexFormat getInputFormat() {
@@ -104,15 +119,12 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 
 	@Override
 	public void configureVkShaderStage(VkPipelineShaderStageCreateInfo stage, MemoryStack stack) {
-		VkSpecializationMapEntry.Buffer entry = VkSpecializationMapEntry.calloc(1, stack)
-			.constantID(0).size(Integer.BYTES); // PORTAL_CLIPPING
-		stage.pSpecializationInfo(VkSpecializationInfo.calloc(stack).pMapEntries(entry)
-			.pData(stack.malloc(Integer.BYTES).putInt(0, VK10.VK_TRUE)));
+		enablePortalClipping(stage, stack);
 	}
 
 	@Override
 	public int getVkPushConstantSize() {
-		return 60;
+		return VK_BASE_PUSH_CONSTANT_BYTES + VK_CLIP_PLANE_BYTES;
 	}
 
 	@Override
@@ -217,7 +229,7 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 		for (int i = state.firstBatch; i < state.endBatch; i++) {
 			ImmPtlLayerBatch batch = (ImmPtlLayerBatch) batches.get(i);
 			Vec3 origin = batch.origin;
-			Vector4f plane = state.planeRelativeTo(origin);
+			Vector4f plane = planeRelativeTo(state.clippingPlane, origin, state.equation);
 			GL20C.glUniform4f(ParticleTransformFeedbackShader.getInstance().ImmPtl_PortalPlane, plane.x, plane.y, plane.z, plane.w);
 			ParticleTransformFeedbackShader.getInstance().setup(
 				partialTicks,
@@ -257,12 +269,9 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 				continue;
 			}
 			Vec3 origin = batch.origin;
-			constants.putFloat(28, (float) (origin.x - position.x));
-			constants.putFloat(32, (float) (origin.y - position.y));
-			constants.putFloat(36, (float) (origin.z - position.z));
-			constants.putInt(40, batch.groupOffset);
-			Vector4f plane = state.planeRelativeTo(origin);
-			plane.get(44, constants);
+			IVkParticlePipeline.putVkBatch(constants, origin, position, batch.groupOffset, 0);
+			Vector4f plane = planeRelativeTo(state.clippingPlane, origin, state.equation);
+			plane.get(VK_BASE_PUSH_CONSTANT_BYTES, constants);
 			VK10.vkCmdPushConstants(commandBuffer, pipelineLayout, VK10.VK_SHADER_STAGE_COMPUTE_BIT, 0, constants);
 			VK10.vkCmdDispatch(commandBuffer, batch.groupCount, 1, 1);
 		}
@@ -322,18 +331,7 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 		int visibleParticleCount;
 		int[] multiDrawFirst;
 		int[] multiDrawCount;
-		Plane clippingPlane;
+		@Nullable Plane clippingPlane;
 		final Vector4f equation = new Vector4f();
-
-		Vector4f planeRelativeTo(Vec3 origin) {
-			if (clippingPlane == null) {
-				return equation.set(0, 0, 0, 1);
-			}
-			Vec3 n = clippingPlane.normal();
-			Vec3 p = clippingPlane.pos();
-			// PortalLike.isOnDestinationSide(center, 0.5), in region-relative coordinates.
-			double w = (origin.x - p.x) * n.x + (origin.y - p.y) * n.y + (origin.z - p.z) * n.z - 0.5;
-			return equation.set((float) n.x, (float) n.y, (float) n.z, (float) w);
-		}
 	}
 }

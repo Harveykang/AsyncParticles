@@ -5,14 +5,19 @@ layout(std430, binding = 0) readonly buffer SourceBuf { int src_data[]; };
 layout(std430, binding = 1) writeonly buffer TargetBuf { int dst_data[]; };
 layout(std430, binding = 2) readonly buffer GroupTableBuf { int group_data[]; };
 
+layout(constant_id = 0) const bool PORTAL_CLIPPING = false;
+
 layout(push_constant) uniform PushConstants {
     float uPartialTick;
     float uCameraLeft_x, uCameraLeft_y, uCameraLeft_z;
     float uCameraUp_x, uCameraUp_y, uCameraUp_z;
     float uPartialCameraPos_x, uPartialCameraPos_y, uPartialCameraPos_z;
     uint groupOffset;
-    float uCameraRotation_x, uCameraRotation_y, uCameraRotation_z, uCameraRotation_w;
+    // Quaternion at byte 44, followed by the optional plane equation at byte 60.
+    float rotationAndPlane[PORTAL_CLIPPING ? 8 : 4];
 } pc;
+
+const uint SRC_STRIDE = PORTAL_CLIPPING ? 28u : 25u;
 
 vec4 multiply(vec4 a, vec4 b) {
     return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
@@ -23,6 +28,9 @@ vec3 rotate(vec4 q, vec3 v) {
 }
 
 vec4 lookAt(vec3 direction) {
+    if (direction.x == 0.0 && direction.z == 0.0) {
+        return vec4(-sign(direction.y), 0.0, 0.0, 1.0);
+    }
     vec3 z = normalize(direction);
     vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), z));
     mat3 m = mat3(x, cross(z, x), z);
@@ -63,7 +71,7 @@ void main() {
     if (localIdx >= uint(group_data[groupBase + 2u])) {
         return;
     }
-    uint srcBase = (uint(group_data[groupBase]) + localIdx) * 25u;
+    uint srcBase = (uint(group_data[groupBase]) + localIdx) * SRC_STRIDE;
     uint dstBase = (uint(group_data[groupBase + 1u]) + localIdx) * 28u;
 
     vec3 OldPosition = readVec3(srcBase);
@@ -80,10 +88,20 @@ void main() {
     vec3 CameraOffset = vec3(pc.uPartialCameraPos_x, pc.uPartialCameraPos_y, pc.uPartialCameraPos_z);
     vec3 CameraLeft = vec3(pc.uCameraLeft_x, pc.uCameraLeft_y, pc.uCameraLeft_z);
     vec3 CameraUp = vec3(pc.uCameraUp_x, pc.uCameraUp_y, pc.uCameraUp_z);
-    vec4 CameraRotation = vec4(pc.uCameraRotation_x, pc.uCameraRotation_y, pc.uCameraRotation_z, pc.uCameraRotation_w);
+    vec4 CameraRotation = vec4(pc.rotationAndPlane[0], pc.rotationAndPlane[1], pc.rotationAndPlane[2], pc.rotationAndPlane[3]);
     int mode = int(RotationAndMode.w);
     vec3 center = mix(OldPosition, Position, PartialTick) + CameraOffset;
 
+    if (PORTAL_CLIPPING) {
+        vec3 boxCenter = readVec3(srcBase + 25u);
+        vec3 normal = vec3(pc.rotationAndPlane[4], pc.rotationAndPlane[5], pc.rotationAndPlane[6]);
+        if (dot(normal, boxCenter) + pc.rotationAndPlane[7] <= 0.0) {
+            for (uint i = 0u; i < 4u; ++i) {
+                writeVertex(dstBase + 7u * i, center, vec2(0.0), color, light);
+            }
+            return;
+        }
+    }
     if (mode == 0) {
         float nroll = -mix(OldRotation.z, RotationAndMode.z, PartialTick);
         vec2 ss = sin(nroll) * Size;
@@ -111,7 +129,7 @@ void main() {
         }
     } else if (mode == 5) {
         vec3 localCamera = rotate(vec4(-q.xyz, q.w), -center);
-        float angle = 0.5 * atan(-localCamera.y, localCamera.z);
+        float angle = localCamera.y == 0.0 && localCamera.z == 0.0 ? 0.0 : 0.5 * atan(-localCamera.y, localCamera.z);
         q = multiply(q, vec4(sin(angle), 0.0, 0.0, cos(angle)));
     }
     vec3 angle = 0.5 * mix(OldRotation, RotationAndMode.xyz, PartialTick);

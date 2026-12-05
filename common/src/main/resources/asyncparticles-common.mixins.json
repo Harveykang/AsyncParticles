@@ -55,8 +55,8 @@
     "compat.sable.MixinLevelPlot",
     "compat.sable.MixinMixinClientLevel",
     "compat.sable.MixinMixinParticle_LightScan",
-    "compat.sable.MixinParticle_LightCache",
     "compat.sable.MixinParticle_Collision",
+    "compat.sable.MixinParticle_LightCache",
     "compat.sable.MixinSubLevelContainer",
     "compat.sable.MixinWaterOcclusionContainer",
     "compat.sodium.InvokerSpriteContentsExtension",
@@ -100,7 +100,6 @@
     "core.particle.light_cache.MixinParticle_LightCache",
     "core.particle.light_cache.MixinParticle_LightCache_Byte",
     "core.particle.light_cache.MixinParticle_LightCache_Int",
-    "core.particle.light_cache.MixinParticle_LightCache_Late",
     "core.particle.light_cache.MixinParticleEngine_FixBlackDestructionParticle",
     "core.particle.render.MixinLevelRenderer",
     "core.particle.render.MixinParticleEngine",
@@ -118,7 +117,6 @@
     "off_thread_access.MixinClientChunkCache",
     "off_thread_access.MixinClientLevel",
     "off_thread_access.MixinEntity",
-    "off_thread_access.MixinTransientEntitySectionManager",
     "off_thread_access.MixinEntityGetter",
     "off_thread_access.MixinGlStateManager",
     "off_thread_access.MixinLegacyRandomSource",
@@ -126,7 +124,9 @@
     "off_thread_access.MixinLevelChunkSection",
     "off_thread_access.MixinLevelRenderer",
     "off_thread_access.MixinSoundEngine",
-    "off_thread_access.MixinTextureUtil"
+    "off_thread_access.MixinTextureUtil",
+    "off_thread_access.MixinTransientEntitySectionManager",
+    "off_thread_access.MixinTransientEntitySectionManagerCallback"
   ],
   "injectors": {
     "defaultRequire": 1

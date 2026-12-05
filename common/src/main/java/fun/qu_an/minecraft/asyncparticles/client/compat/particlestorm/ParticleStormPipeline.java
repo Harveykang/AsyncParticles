@@ -1,8 +1,10 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm;
 
+import com.google.common.base.Suppliers;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlComputeReuseCondition;
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlParticlePipeline;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.*;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.IGlParticlePipeline;
@@ -16,21 +18,28 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.vulkanmod.vulkan.Renderer;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11C;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VkCommandBuffer;
+import org.lwjgl.vulkan.VkPipelineShaderStageCreateInfo;
 import org.mesdag.particlestorm.data.MathHelper;
 import org.mesdag.particlestorm.particle.MolangParticleInstance;
+import qouteall.q_misc_util.my_util.Plane;
 
 import java.nio.ByteBuffer;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import static fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ParticleVertexFormats.*;
 
@@ -38,9 +47,11 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 	IVkParticlePipeline<ParticleStormPipeline.Context> {
 	public static final ParticleVertexFormat INPUT = new ParticleVertexFormat(
 		VEC3F, VEC3F, VEC2F, UV0_2F, UV0_2F, COLOR, UV2_2S, VEC3F, VEC4F, VEC4F);
+	private static final Supplier<ParticleVertexFormat> PORTAL_INPUT = Suppliers.memoize(() -> INPUT.append(VEC3F));
 	private static final int CAMERA_ROLL_ONLY = 0;
 	private static final int CAMERA_XYZ = 1;
 	private static final int FIXED_FACING = 6;
+	private static final int VK_CLIP_PLANE_OFFSET = VK_BASE_PUSH_CONSTANT_BYTES + 4 * Float.BYTES;
 	private static final Vector3f X_AXIS = new Vector3f(1, 0, 0);
 
 	@Override
@@ -60,12 +71,19 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 
 	@Override
 	public ParticleVertexFormat getInputFormat() {
-		return INPUT;
+		return ImmPtlEarlyCompat.AVAILABLE ? PORTAL_INPUT.get() : INPUT;
+	}
+
+	@Override
+	public void configureVkShaderStage(VkPipelineShaderStageCreateInfo stage, MemoryStack stack) {
+		if (ImmPtlEarlyCompat.AVAILABLE) {
+			ImmPtlParticlePipeline.enablePortalClipping(stage, stack);
+		}
 	}
 
 	@Override
 	public int getVkPushConstantSize() {
-		return 60;
+		return VK_CLIP_PLANE_OFFSET + (ImmPtlEarlyCompat.AVAILABLE ? VK_CLIP_PLANE_BYTES : 0);
 	}
 
 	@Override
@@ -97,9 +115,12 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 
 	@Override
 	public IComputeReuseCondition prepareView(Context context, List<LayerBatch> batches, Camera camera, float partialTicks) {
-		return ImmPtlEarlyCompat.AVAILABLE
-			? ImmPtlComputeReuseCondition.of(Minecraft.getInstance().level, camera, partialTicks)
-			: IComputeReuseCondition.DUMMY;
+		if (ImmPtlEarlyCompat.AVAILABLE) {
+			ImmPtlComputeReuseCondition view = ImmPtlComputeReuseCondition.of(Minecraft.getInstance().level, camera, partialTicks);
+			context.clippingPlane = view.clippingPlane();
+			return view;
+		}
+		return IComputeReuseCondition.DUMMY;
 	}
 
 	@Override
@@ -175,6 +196,13 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 			MemoryUtil.memPutFloat(address + 88, facing.y);
 			MemoryUtil.memPutFloat(address + 92, facing.z);
 			MemoryUtil.memPutFloat(address + 96, facing.w);
+			if (ImmPtlEarlyCompat.AVAILABLE) {
+				AABB box = textureParticle.getBoundingBox(); // fix Fabric mappings
+				long center = address + INPUT.getVertexSize();
+				MemoryUtil.memPutFloat(center, (float) ((box.minX + box.maxX) * 0.5 - cx));
+				MemoryUtil.memPutFloat(center + 4, (float) ((box.minY + box.maxY) * 0.5 - cy));
+				MemoryUtil.memPutFloat(center + 8, (float) ((box.minZ + box.maxZ) * 0.5 - cz));
+			}
 			MemoryUtil.memCopy(address, bufferAddress, vertexSize);
 			bufferAddress += vertexSize;
 			count++;
@@ -186,7 +214,8 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 	@Override
 	public void prepareGlCompute(Context context, Camera camera, float partialTicks, Vec3 snapshotCameraPos,
 								int particleCount, int transformFeedback, int targetBuffer) {
-		ParticleStormShader.getInstance().setup(context.renderCameraOnly, camera, partialTicks, snapshotCameraPos);
+		ParticleStormShader.getInstance().setup(context.renderCameraOnly, camera, partialTicks, snapshotCameraPos,
+			ImmPtlEarlyCompat.AVAILABLE ? ImmPtlParticlePipeline.planeRelativeTo((Plane) context.clippingPlane, snapshotCameraPos, context.equation) : null);
 		if (transformFeedback == 0) {
 			long particleBytes = 4L * IDENTITY_PARTICLE.getVertexSize();
 			Backends.glTf.glBindTransformFeedbackBufferRange(0, 0, targetBuffer, 0L, particleCount * particleBytes);
@@ -261,15 +290,13 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 								  float partialTicks, int groupCount) {
 		Vec3 position = camera.getPosition();
 		Quaternionf rotation = camera.rotation();
-		constants.putFloat(28, (float) (snapshotCamPos.x - position.x));
-		constants.putFloat(32, (float) (snapshotCamPos.y - position.y) + 1.0e-4f);
-		constants.putFloat(36, (float) (snapshotCamPos.z - position.z));
-		constants.putInt(40, 0);
-		constants.putFloat(44, rotation.x);
-		constants.putFloat(48, rotation.y);
-		constants.putFloat(52, rotation.z);
-		constants.putFloat(56, rotation.w);
-		constants.position(0).limit(60);
+		IVkParticlePipeline.putVkBatch(constants, snapshotCamPos, position, 0, 1.0e-4f);
+		constants.position(VK_BASE_PUSH_CONSTANT_BYTES);
+		constants.putFloat(rotation.x).putFloat(rotation.y).putFloat(rotation.z).putFloat(rotation.w);
+		if (ImmPtlEarlyCompat.AVAILABLE) {
+			ImmPtlParticlePipeline.planeRelativeTo((Plane) context.clippingPlane, snapshotCamPos, context.equation).get(VK_CLIP_PLANE_OFFSET, constants);
+		}
+		constants.position(0).limit(getVkPushConstantSize());
 		VkCommandBuffer commandBuffer = Renderer.getCommandBuffer();
 		VK10.vkCmdPushConstants(commandBuffer, pipelineLayout, VK10.VK_SHADER_STAGE_COMPUTE_BIT, 0, constants);
 		VK10.vkCmdDispatch(commandBuffer, groupCount, 1, 1);
@@ -285,6 +312,8 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 	}
 
 	public static class Context {
+		@Nullable Object clippingPlane; // Plane
+		final Vector4f equation = new Vector4f();
 		final Quaternionf facing = new Quaternionf();
 		boolean renderCameraOnly;
 		int[] multiDrawFirst;

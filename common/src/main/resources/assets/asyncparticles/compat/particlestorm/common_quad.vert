@@ -10,6 +10,10 @@ in ivec2 Light;
 in vec3 OldRotation;
 in vec4 RotationAndMode;
 in vec4 Facing;
+#ifdef IMM_PTL_CLIPPING
+in vec3 BoundingBoxCenter;
+uniform vec4 ImmPtl_PortalPlane;
+#endif
 
 uniform float PartialTick;
 uniform vec3 CameraOffset;
@@ -43,6 +47,9 @@ vec3 rotate(vec4 q, vec3 v) {
 }
 
 vec4 lookAt(vec3 direction) {
+    if (direction.x == 0.0 && direction.z == 0.0) {
+        return vec4(-sign(direction.y), 0.0, 0.0, 1.0);
+    }
     vec3 z = normalize(direction);
     vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), z));
     mat3 m = mat3(x, cross(z, x), z);
@@ -91,6 +98,12 @@ void main() {
     int mode = int(RotationAndMode.w);
     vec3 center = mix(OldPosition, Position, PartialTick) + CameraOffset;
 
+#ifdef IMM_PTL_CLIPPING
+    if (dot(ImmPtl_PortalPlane.xyz, BoundingBoxCenter) + ImmPtl_PortalPlane.w <= 0.0) {
+        writeQuad(center, vec3(0.0), vec3(0.0));
+        return;
+    }
+#endif
     if (mode == 0) {
         // Camera axes are already cached; a Z-only roll just mixes these two vectors.
         float roll = mix(OldRotation.z, RotationAndMode.z, PartialTick);
@@ -114,7 +127,7 @@ void main() {
         }
     } else if (mode == 5) {
         vec3 localCamera = rotate(vec4(-q.xyz, q.w), -center);
-        float angle = 0.5 * atan(-localCamera.y, localCamera.z);
+        float angle = localCamera.y == 0.0 && localCamera.z == 0.0 ? 0.0 : 0.5 * atan(-localCamera.y, localCamera.z);
         q = multiply(q, vec4(sin(angle), 0.0, 0.0, cos(angle)));
     }
     vec3 angle = 0.5 * mix(OldRotation, RotationAndMode.xyz, PartialTick);

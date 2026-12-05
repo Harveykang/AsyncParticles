@@ -1,10 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.util.concurrent;
 
-import java.util.AbstractCollection;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Iterator;
-import java.util.Spliterator;
+import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
@@ -22,6 +18,14 @@ public final class SingleWriterReadOnlyCollection<E> extends AbstractCollection<
 			return ((AsyncReadArrayList<E>) list).readOnlyView();
 		}
 		return Collections.unmodifiableCollection(source);
+	}
+
+	@SuppressWarnings("unchecked")
+	public static <E> Collection<E> wrap(List<E> source) {
+		if (source instanceof AsyncReadArrayList<?> list) {
+			return ((AsyncReadArrayList<E>) list).readOnlyView();
+		}
+		return Collections.unmodifiableList(source);
 	}
 
 	@Override

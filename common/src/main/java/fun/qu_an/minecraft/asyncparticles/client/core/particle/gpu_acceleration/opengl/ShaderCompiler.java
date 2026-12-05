@@ -92,7 +92,7 @@ public class ShaderCompiler {
 				throw new ShaderException("Failed to link " + resource + ": " + log);
 			}
 			return programId;
-		} catch (RuntimeException | Error exception) {
+		} catch (Throwable exception) {
 			if (programId != 0) {
 				GL20C.glDeleteProgram(programId);
 			}

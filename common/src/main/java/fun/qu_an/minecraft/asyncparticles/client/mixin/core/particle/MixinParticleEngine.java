@@ -1,6 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle;
 
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.BusyWaitEvictingQueue;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.IterationSafeEvictingQueue;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.TrackedParticleCountsMap;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleEngineAddon;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
@@ -32,9 +33,9 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 	@Final
 	private Object2IntOpenHashMap<ParticleGroup> trackedParticleCounts;
 	@Unique
-	private Queue<Particle> asyncparticles$tickQueue;
+	private BusyWaitEvictingQueue<Particle> asyncparticles$tickQueue;
 	@Unique
-	private Queue<Particle> asyncparticles$deferredQueue;
+	private BusyWaitEvictingQueue<Particle> asyncparticles$deferredQueue;
 
 	@Override
 	public void asyncparticles$switchToDeferredQueue() {
@@ -49,37 +50,50 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 	@Override
 	public void asyncparticles$addDefers() {
 		if (!asyncparticles$deferredQueue.isEmpty()) {
-			asyncparticles$tickQueue.addAll(asyncparticles$deferredQueue);
-			asyncparticles$deferredQueue.clear();
+			try (var ignored = asyncparticles$tickQueue.lock();
+				 var ignored1 = asyncparticles$deferredQueue.lock()) {
+				asyncparticles$tickQueue.addAll(asyncparticles$deferredQueue);
+				asyncparticles$deferredQueue.clear();
+			}
 		}
 	}
 
 	@Override
 	public void asyncparticles$discardParticlesToAdd() {
-		if (!asyncparticles$tickQueue.isEmpty()) {
-			asyncparticles$tickQueue.forEach(ParticleHelper::onEvictIgnoreExceptions);
-			asyncparticles$tickQueue.clear();
+		BusyWaitEvictingQueue<Particle> pending = particlesToAdd == asyncparticles$tickQueue
+			? asyncparticles$tickQueue : asyncparticles$deferredQueue;
+		try {
+			if (!asyncparticles$tickQueue.isEmpty()) {
+				particlesToAdd = asyncparticles$deferredQueue;
+				asyncparticles$drain(asyncparticles$tickQueue);
+			}
+			if (!asyncparticles$deferredQueue.isEmpty()) {
+				particlesToAdd = asyncparticles$tickQueue;
+				asyncparticles$drain(asyncparticles$deferredQueue);
+			}
+		} finally {
+			particlesToAdd = pending;
 		}
-		if (!asyncparticles$deferredQueue.isEmpty()) {
-			asyncparticles$deferredQueue.forEach(ParticleHelper::onEvictIgnoreExceptions);
-			asyncparticles$deferredQueue.clear();
+	}
+
+	@Unique
+	private static void asyncparticles$drain(BusyWaitEvictingQueue<Particle> queue) {
+		try (var ignored = queue.lock()) {
+			Particle particle;
+			while ((particle = queue.pollNoLock()) != null) {
+				ParticleHelper.onEvictIgnoreExceptions(particle);
+			}
 		}
 	}
 
 	@Inject(method = "<init>", order = 9000, at = @At(value = "RETURN"))
 	public void initTail(CallbackInfo ci) {
 		trackedParticleCounts = new TrackedParticleCountsMap();
-		particlesToAdd = BusyWaitEvictingQueue.newInstance(AsyncParticlesConfig.MIN_PARTICLE_LIMIT, ConfigHelper.getParticleLimit(), p -> ParticleHelper.onEvict(p, true));
-		asyncparticles$tickQueue = particlesToAdd;
-		asyncparticles$deferredQueue = BusyWaitEvictingQueue.newInstance(AsyncParticlesConfig.MIN_PARTICLE_LIMIT, ConfigHelper.getParticleLimit(), p -> ParticleHelper.onEvict(p, true));
-		trackingEmitters = BusyWaitEvictingQueue.newInstance(AsyncParticlesConfig.MIN_PARTICLE_LIMIT / 4, ConfigHelper.getParticleLimit(), ParticleHelper::onEvict);
-	}
-
-	@Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V", order = 500, at = @At("HEAD"), cancellable = true)
-	private void asyncparticles$skipRecursiveSpawn(Particle particle, CallbackInfo ci) {
-		if (ParticleHelper.isNestedRemoval()) {
-			ci.cancel();
-		}
+		asyncparticles$tickQueue = new BusyWaitEvictingQueue<>(AsyncParticlesConfig.MIN_PARTICLE_LIMIT, IterationSafeEvictingQueue.MAX_CAPACITY);
+		asyncparticles$deferredQueue = new BusyWaitEvictingQueue<>(AsyncParticlesConfig.MIN_PARTICLE_LIMIT, IterationSafeEvictingQueue.MAX_CAPACITY);
+		trackingEmitters = BusyWaitEvictingQueue.newInstance(AsyncParticlesConfig.MIN_PARTICLE_LIMIT / 4,
+			ConfigHelper.getParticleLimit(), ParticleHelper::onEvict);
+		particlesToAdd = asyncparticles$tickQueue;
 	}
 
 	@Inject(method = "add", at = @At(value = "INVOKE", target = "Ljava/util/Queue;add(Ljava/lang/Object;)Z"))
@@ -100,11 +114,23 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 	public void onClearParticles(CallbackInfo ci) {
 		AsyncTickBehavior.getInstance().reset();
 
-		asyncparticles$tickQueue.forEach(ParticleHelper::removeIfAliveIgnoreExceptions);
-		asyncparticles$deferredQueue.forEach(ParticleHelper::removeIfAliveIgnoreExceptions);
-		particlesToAdd = BusyWaitEvictingQueue.newInstance(AsyncParticlesConfig.MIN_PARTICLE_LIMIT, ConfigHelper.getParticleLimit(), p -> ParticleHelper.onEvict(p, true));
-		asyncparticles$tickQueue = particlesToAdd;
-		asyncparticles$deferredQueue = BusyWaitEvictingQueue.newInstance(AsyncParticlesConfig.MIN_PARTICLE_LIMIT, ConfigHelper.getParticleLimit(), p -> ParticleHelper.onEvict(p, true));
+		BusyWaitEvictingQueue<Particle> tickQueue = asyncparticles$tickQueue;
+		BusyWaitEvictingQueue<Particle> deferredQueue = asyncparticles$deferredQueue;
+		try {
+			if (!tickQueue.isEmpty()) {
+				particlesToAdd = deferredQueue;
+				asyncparticles$drain(tickQueue);
+			}
+		} finally {
+			particlesToAdd = tickQueue;
+		}
+		if (!deferredQueue.isEmpty()) {
+			asyncparticles$drain(deferredQueue);
+		}
+		if (!tickQueue.isEmpty()) {
+			// Just in case a particle is created inside the `remove` method
+			tickQueue.clear();
+		}
 
 		trackingEmitters.forEach(ParticleHelper::removeIfAliveIgnoreExceptions);
 		trackingEmitters = BusyWaitEvictingQueue.newInstance(AsyncParticlesConfig.MIN_PARTICLE_LIMIT / 4, ConfigHelper.getParticleLimit(), ParticleHelper::onEvict);

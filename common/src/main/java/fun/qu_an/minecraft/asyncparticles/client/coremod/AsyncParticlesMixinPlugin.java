@@ -88,10 +88,10 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 					 "MixinEntitySectionStorage_SafeEntityAccess_On",
 					 "MixinEntityLookup_SafeEntityAccess_On" ->
 					MixinConfigHelper.isSafeEntityAccess();
-				case "MixinClassInstanceMultiMap_SafeEntityAccess_Off",
-					 "MixinEntitySectionStorage_SafeEntityAccess_Off",
+				case "MixinClassInstanceMultiMap_SafeEntityAccess_Off" -> !MixinConfigHelper.isSafeEntityAccess();
+				case "MixinEntitySectionStorage_SafeEntityAccess_Off",
 					 "MixinEntityLookup_SafeEntityAccess_Off" ->
-					!MixinConfigHelper.isSafeEntityAccess();
+					!ASYNC_LOADED && !MixinConfigHelper.isSafeEntityAccess();
 				case "MixinLevelChunk_SafeBlockEntityMap_On" -> MixinConfigHelper.isSafeBlockEntityMap();
 				case "MixinLevelChunk_SafeBlockEntityMap_Off" -> !MixinConfigHelper.isSafeBlockEntityMap();
 				case "MixinLegacyRandomSource_SafeLegacyRandom_On" -> MixinConfigHelper.isSafeLegacyRandom();

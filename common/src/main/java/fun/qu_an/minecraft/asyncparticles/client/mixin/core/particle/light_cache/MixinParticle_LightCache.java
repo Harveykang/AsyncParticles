@@ -1,5 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle.light_cache;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import fun.qu_an.minecraft.asyncparticles.client.addon.LightCachedParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.util.GameUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -38,5 +40,12 @@ public abstract class MixinParticle_LightCache implements LightCachedParticleAdd
 	@Override
 	public boolean asyncparticles$isStaticLight() {
 		return false;
+	}
+
+	@WrapMethod(method = "getLightColor", order = 5050)
+	private int wrapGetLightColor(float partialTick, Operation<Integer> original) {
+		return asyncparticles$isEnabledLightCache()
+			? asyncparticles$getCachedLight()
+			: original.call(partialTick);
 	}
 }

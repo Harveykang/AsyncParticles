@@ -10,6 +10,10 @@ in ivec2 Light;
 in vec3 OldRotation;
 in vec4 RotationAndMode;
 in vec4 Facing;
+#ifdef IMM_PTL_CLIPPING
+in vec3 BoundingBoxCenter;
+uniform vec4 ImmPtl_PortalPlane;
+#endif
 
 uniform float PartialTick;
 uniform vec3 CameraOffset;
@@ -46,8 +50,14 @@ void main() {
     // Original algorithm: MoePus / Flerovium, under LGPL before its merge into Sodium.
     // https://github.com/MoePus/Flerovium/blob/e7e43403191613c77b0beded2f12136897c5041c/src/main/java/com/moepus/flerovium/mixins/Particle/SingleQuadParticleMixin.java#L89
     // https://github.com/MoePus/Flerovium/blob/e7e43403191613c77b0beded2f12136897c5041c/LICENSE
-    vec2 ss = sin(nroll) * Size;
-    vec2 cs = cos(nroll) * Size;
+    vec2 size = Size;
+#ifdef IMM_PTL_CLIPPING
+    if (dot(ImmPtl_PortalPlane.xyz, BoundingBoxCenter) + ImmPtl_PortalPlane.w <= 0.0) {
+        size = vec2(0.0);
+    }
+#endif
+    vec2 ss = sin(nroll) * size;
+    vec2 cs = cos(nroll) * size;
     vec2 a = cs - ss.yx;
     vec2 b = cs + ss.yx;
     vec3 c = a.x * CameraLeft + b.y * CameraUp;

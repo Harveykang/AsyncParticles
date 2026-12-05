@@ -1,6 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.util.concurrent;
 
 import it.unimi.dsi.fastutil.HashCommon;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -18,6 +19,8 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 	private static final TypeEntry[] EMPTY = new TypeEntry[0];
 	private static final VarHandle SLOT = MethodHandles.arrayElementVarHandle(TypeEntry[].class);
 	private static final int MAX_LINEAR = 4;
+	// Concurrent reinsertion invalidates both SIZED and DISTINCT.
+	private static final int SPLITERATOR_CHARACTERISTICS = Spliterator.CONCURRENT | Spliterator.ORDERED;
 	private static final VarHandle TYPES, COUNT;
 
 	static {
@@ -35,8 +38,11 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 	private int count;
 	private TypeEntry[] slots;
 	private final AsyncReadArrayList<?> allInstances;
+	volatile EntityIndexRequests.PendingIndex[] pendingIndexes = EntityIndexRequests.NO_PENDING;
 	private int generation;
 	private final Set<Entry<Class<?>, List<?>>> entries = new EntrySet();
+	private Set<Class<?>> keys;
+	private Collection<List<?>> values;
 
 	private TypeEntry[] publishedTypes() {
 		return (TypeEntry[]) TYPES.getAcquire(this);
@@ -98,7 +104,7 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 		return entry;
 	}
 
-	private TypeEntry getOwnedEntry(Object key) {
+	TypeEntry getOwnedEntry(Object key) {
 		TypeEntry[] table = slots;
 		if (table != null) {
 			return getHashed(table, key);
@@ -438,8 +444,14 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 		return putAfterLookup(type, result, slot, version, true);
 	}
 
-	@SuppressWarnings("unchecked")
 	public <T> Collection<T> readView(Class<T> type) {
+		Collection<T> cached = cachedReadView(type);
+		return cached != null ? cached : allInstances.filteredView(type);
+	}
+
+	@Nullable
+	@SuppressWarnings("unchecked")
+	public <T> Collection<T> cachedReadView(Class<T> type) {
 		List<?> cached;
 		if (allInstances.isOwnerThread()) {
 			// When find updates the cache, it usually appends this type at the end.
@@ -451,10 +463,7 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 		} else {
 			cached = publishedValue(type);
 		}
-		if (cached != null) {
-			return SingleWriterReadOnlyCollection.wrap((List<T>) cached);
-		}
-		return allInstances.filteredView(type);
+		return cached == null ? null : SingleWriterReadOnlyCollection.wrap((List<T>) cached);
 	}
 
 	@Override
@@ -470,6 +479,34 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 	@Override
 	public Set<Entry<Class<?>, List<?>>> entrySet() {
 		return entries;
+	}
+
+	@Override
+	public Set<Class<?>> keySet() {
+		Set<Class<?>> view = keys;
+		if (view != null) {
+			return view;
+		}
+		synchronized (this) {
+			if (keys == null) {
+				keys = new KeySet();
+			}
+			return keys;
+		}
+	}
+
+	@Override
+	public Collection<List<?>> values() {
+		Collection<List<?>> view = values;
+		if (view != null) {
+			return view;
+		}
+		synchronized (this) {
+			if (values == null) {
+				values = new Values();
+			}
+			return values;
+		}
 	}
 
 	/*
@@ -488,6 +525,10 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 		}
 	}
 
+	AsyncReadArrayList<?> getAllInstances() {
+		return allInstances;
+	}
+
 	// Create entries only when the type mapping changes so the owner can reuse them during iteration.
 	private static final class TypeEntry extends SimpleImmutableEntry<Class<?>, List<?>> {
 		TypeEntry(Class<?> key, List<?> value) {
@@ -495,7 +536,7 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 		}
 	}
 
-	private final class TypeIterator implements Iterator<Entry<Class<?>, List<?>>> {
+	private abstract class TypeIterator<T> implements Iterator<T> {
 		private final boolean owner = allInstances.isOwnerThread();
 		private final TypeEntry[] array = owner ? types : publishedTypes();
 		private final int fence = owner ? count : array.length;
@@ -551,8 +592,7 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 			return -1;
 		}
 
-		@Override
-		public Entry<Class<?>, List<?>> next() {
+		final TypeEntry nextEntry() {
 			if (!hasNext()) {
 				throw new NoSuchElementException();
 			}
@@ -585,10 +625,79 @@ public final class SingleWriterClassCache extends AbstractMap<Class<?>, List<?>>
 		}
 	}
 
-	private class EntrySet extends AbstractSet<Entry<Class<?>, List<?>>> {
+	private final class KeySet extends AbstractSet<Class<?>> {
+		@Override
+		public Iterator<Class<?>> iterator() {
+			return new TypeIterator<>() {
+				@Override
+				public Class<?> next() {
+					return nextEntry().getKey();
+				}
+			};
+		}
+
+		@Override
+		public Spliterator<Class<?>> spliterator() {
+			return Spliterators.spliteratorUnknownSize(iterator(), SPLITERATOR_CHARACTERISTICS);
+		}
+
+		@Override
+		public boolean contains(Object key) {
+			return containsKey(key);
+		}
+
+		@Override
+		public int size() {
+			return SingleWriterClassCache.this.size();
+		}
+
+		@Override
+		public void clear() {
+			SingleWriterClassCache.this.clear();
+		}
+	}
+
+	private final class Values extends AbstractCollection<List<?>> {
+		@Override
+		public Iterator<List<?>> iterator() {
+			return new TypeIterator<>() {
+				@Override
+				public List<?> next() {
+					return nextEntry().getValue();
+				}
+			};
+		}
+
+		@Override
+		public Spliterator<List<?>> spliterator() {
+			return Spliterators.spliteratorUnknownSize(iterator(), SPLITERATOR_CHARACTERISTICS);
+		}
+
+		@Override
+		public int size() {
+			return SingleWriterClassCache.this.size();
+		}
+
+		@Override
+		public void clear() {
+			SingleWriterClassCache.this.clear();
+		}
+	}
+
+	private final class EntrySet extends AbstractSet<Entry<Class<?>, List<?>>> {
 		@Override
 		public Iterator<Entry<Class<?>, List<?>>> iterator() {
-			return new TypeIterator();
+			return new TypeIterator<>() {
+				@Override
+				public Entry<Class<?>, List<?>> next() {
+					return nextEntry();
+				}
+			};
+		}
+
+		@Override
+		public Spliterator<Entry<Class<?>, List<?>>> spliterator() {
+			return Spliterators.spliteratorUnknownSize(iterator(), SPLITERATOR_CHARACTERISTICS);
 		}
 
 		@Override

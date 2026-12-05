@@ -1,6 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional.neoforge;
 
-import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SingleWriterInt2ObjectLinkedMap;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.CheckedSingleWriterInt2ObjectMap;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -14,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(value = ClientLevel.class, priority = 9000)
+@Mixin(value = ClientLevel.class, priority = 1500)
 public class MixinClientLevel_SafeEntityAccess_On {
 	@Final
 	@Mutable
@@ -25,6 +26,10 @@ public class MixinClientLevel_SafeEntityAccess_On {
 		target = "Lnet/minecraft/client/multiplayer/ClientLevel;partEntities:Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;",
 		shift = At.Shift.AFTER))
 	private void onInitPartEntities(CallbackInfo ci) {
-		partEntities = new SingleWriterInt2ObjectLinkedMap<>(ThreadUtil::isOnMainThread, partEntities);
+		partEntities = new CheckedSingleWriterInt2ObjectMap<>(ThreadUtil::isOnMainThread, () -> {
+			if (ThreadUtil.isOnParticleThread()) {
+				Diagnostic.onWorkerEntityLifecycle();
+			}
+		}, partEntities);
 	}
 }

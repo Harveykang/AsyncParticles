@@ -174,7 +174,7 @@
   "chat.asyncparticles.warn.get_entities_off_main_thread": "检测到粒子线程查询实体（Entity）。\n你可能需要启用“%s”，建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
   "chat.asyncparticles.warn.worker_access_legacy_random": "粒子线程和其他线程使用了同一个 LegacyRandomSource。\n你可能需要启用“%s”。建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
   "chat.asyncparticles.warn.worker_access_legacy_random.unexpected": "粒子线程和其他线程使用了同一个 LegacyRandomSource。\n建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
-  "chat.asyncparticles.warn.entity_lifecycle_on_particle_thread": "检测到在粒子线程操作实体。\n已在内部临时禁用“%s”。建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
+  "chat.asyncparticles.warn.entity_lifecycle_on_particle_thread": "粒子线程尝试执行实体生命周期操作。\n已在内部临时禁用“%s”。建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
   "chat.asyncparticles.warn.error_during_main_thread_particle_rendering": "在主线程渲染粒子时发生意外错误：%s\n已在内部临时启用“%s”。建议手动开启此选项，否则游戏重启后该错误会再次出现。\n如果此回退生效后仍然崩溃，原因可能与 AsyncParticles 无关。\n建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
   "chat.asyncparticles.warn.error_during_async_particle_tick": "在执行异步的粒子 Tick 时发生意外错误：%s\n这可能是粒子的 tick 和 render 方法之间的竞态问题导致的。\n已在内部临时启用“%s”。建议手动开启此选项，否则游戏重启后该错误会再次出现。\n建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
   "chat.asyncparticles.warn.error_during_async_gpu_particle_tick": "执行异步粒子 Tick 时发生意外错误：%s\n已在内部临时禁用“%s”。\n建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
