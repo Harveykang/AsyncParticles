@@ -69,21 +69,18 @@ public class CompatibilityTryItButton extends Button {
 	}
 
 	@Override
-	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void extractContents(GuiGraphicsExtractor graphics) {
 		this.setMessage(this.getComponent());
 		this.extractDefaultSprite(graphics);
 		this.extractDefaultLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
 		if (isHovered()) {
 			List<FormattedCharSequence> lines = owner.getFont().split(select.getTooltipComponent(), owner.width / 2);
-			graphics.setTooltipForNextFrame(owner.getFont(), lines, mouseX, mouseY);
+			graphics.setTooltipForNextFrame(owner.getFont(), lines, graphics.mouseX(), graphics.mouseY());
 		}
 	}
 
 	private Component getComponent() {
-		if (!this.isHoveredOrFocused()) {
-			lastHoveredOrFocused = false;
-			return Component.translatable("config.asyncparticles.enum.CompatibilityTryIt");
-		} else {
+		if (isHovered() || isFocused()) {
 			if (!lastHoveredOrFocused) {
 				lastHoveredOrFocused = true;
 				select = getSelect();
@@ -94,6 +91,9 @@ public class CompatibilityTryItButton extends Button {
 			} else {
 				return select.getComponent();
 			}
+		} else {
+			lastHoveredOrFocused = false;
+			return Component.translatable("config.asyncparticles.enum.CompatibilityTryIt");
 		}
 	}
 

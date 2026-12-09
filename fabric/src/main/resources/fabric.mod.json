@@ -37,7 +37,7 @@
   ],
   "depends": {
     "fabricloader": ">=0.19.3",
-    "minecraft": ">26.2.999",
+    "minecraft": "26.4.x",
     "mixinextras": ">=0.5.0",
     "mixinsquared": "*"
   },

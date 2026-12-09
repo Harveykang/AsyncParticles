@@ -19,13 +19,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.*;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.Entity;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
-import oshi.SystemInfo;
+import oshi.ffm.SystemInfo;
 import oshi.hardware.CentralProcessor;
 
 import java.util.Collection;
@@ -53,9 +52,9 @@ public class AsyncTickBehavior {
 		if (physical <= 2) {
 			THREADS = 1;
 		} else if (logical > physical) {
-			THREADS = Mth.clamp(logical - Math.max(logical / physical, 2), 2, 6);
+			THREADS = Math.clamp(logical - Math.max(logical / physical, 2), 2, 6);
 		} else {
-			THREADS = Mth.clamp(logical - 1, 2, 6);
+			THREADS = Math.clamp(logical - 1, 2, 6);
 		}
 	}
 

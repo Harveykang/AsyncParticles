@@ -154,6 +154,7 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 
 	public Iterator<E> conditionalIterator(Predicate<E> predicate) {
 		return new anIterator() {
+			@SuppressWarnings("unchecked")
 			@Override
 			public boolean hasNext() {
 				if (next != null) {

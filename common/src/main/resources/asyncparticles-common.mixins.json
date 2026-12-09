@@ -44,7 +44,7 @@
     "core.MixinRenderSystem",
     "core.animate_tick.MixinClientLevel",
     "core.animate_tick.MixinWaterFluid",
-    "core.deffered_texture_tick.MixinTextureManager",
+    "core.deffered_texture_tick.MixinAtlasManager",
     "core.particle.MixinParticle",
     "core.particle.MixinParticleEngine",
     "core.particle.gpu_acceleration.MixinDustColorTransitionParticle",

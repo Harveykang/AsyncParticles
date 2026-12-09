@@ -2,18 +2,13 @@ package fun.qu_an.minecraft.asyncparticles.client.neoforge;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.suggestion.Suggestions;
-import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.AsyncParticlesConfig;
-import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -21,13 +16,10 @@ import net.minecraft.network.chat.Style;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.loading.FMLLoader;
-import net.neoforged.fml.loading.moddiscovery.ModInfo;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
-
-import java.util.concurrent.CompletableFuture;
+import net.neoforged.neoforge.server.command.ModIdArgument;
 
 import static fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper.*;
 import static net.minecraft.commands.Commands.argument;
@@ -42,27 +34,21 @@ public final class AsyncParticlesClientNeoForge {
 		// Run our common setup.
 		AsyncParticlesClient.init();
 		NeoForge.EVENT_BUS.addListener(this::registerClientCommands);
-		container.registerExtensionPoint(IConfigScreenFactory.class, (container1, parent)-> AsyncParticlesConfig.newConfigScreen(parent));
-	}
-
-	private static CompletableFuture<Suggestions> suggestModId(CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
-		return SharedSuggestionProvider.suggest(FMLLoader.getCurrent().getLoadingModList().getMods().stream().map(ModInfo::getModId), builder);
+		container.registerExtensionPoint(IConfigScreenFactory.class, (_, parent)-> AsyncParticlesConfig.newConfigScreen(parent));
 	}
 
 	private void registerClientCommands(RegisterClientCommandsEvent event) {
 		CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
 		dispatcher.register(literal(AsyncParticlesClient.MOD_ID)
 			.then(literal("isfabricmod")
-				.then(argument("modid", StringArgumentType.word())
-					.suggests(AsyncParticlesClientNeoForge::suggestModId)
+				.then(argument("modid", ModIdArgument.INSTANCE.toBrigadier())
 					.executes(context -> {
 						String modId = StringArgumentType.getString(context, "modid");
 						context.getSource().sendSystemMessage(Component.literal(modId + " is " + (isFabricModLoaded(modId) ? "fabric mod" : isModLoaded(modId) ? "not fabric mod" : "not loaded")));
 						return 1;
 					})))
 			.then(literal("isforgemod")
-				.then(argument("modid", StringArgumentType.word())
-					.suggests(AsyncParticlesClientNeoForge::suggestModId)
+				.then(argument("modid", ModIdArgument.INSTANCE.toBrigadier())
 					.executes(context -> {
 						String modId = StringArgumentType.getString(context, "modid");
 						context.getSource().sendSystemMessage(Component.literal(modId + " is " + (isForgeModLoaded(modId) ? "forge mod" : isModLoaded(modId) ? "not forge mod" : "not loaded")));
@@ -109,8 +95,7 @@ public final class AsyncParticlesClientNeoForge {
 						return 1;
 					})))
 			.then(literal("version_check")
-				.then(argument("modid", StringArgumentType.word())
-					.suggests(AsyncParticlesClientNeoForge::suggestModId)
+				.then(argument("modid", ModIdArgument.INSTANCE.toBrigadier())
 					.executes(context -> {
 						String modId = StringArgumentType.getString(context, "modid");
 						if (isModLoaded(modId)) {

@@ -20,8 +20,8 @@ accessible class net/minecraft/client/particle/FireworkParticles$SparkParticle
 accessible method net/minecraft/client/gui/screens/Screen addRenderableWidget (Lnet/minecraft/client/gui/components/events/GuiEventListener;)Lnet/minecraft/client/gui/components/events/GuiEventListener;
 
 # Blaze3D
-accessible class com/mojang/renderpearl/api/pipeline/RenderPipeline
-accessible method com/mojang/renderpearl/api/pipeline/RenderPipeline <init> (Lnet/minecraft/resources/Identifier;Ljava/util/Map;Lnet/minecraft/client/renderer/ShaderDefines;Ljava/util/Collection;[Lcom/mojang/renderpearl/api/pipeline/ColorTargetState;Lcom/mojang/renderpearl/api/pipeline/DepthStencilState;Lcom/mojang/renderpearl/api/pipeline/PolygonMode;Z[Lcom/mojang/renderpearl/api/vertex/VertexFormat;Lcom/mojang/renderpearl/api/pipeline/PrimitiveTopology;II)V
+accessible class com/mojang/blaze3d/pipeline/RenderPipeline
+accessible method com/mojang/blaze3d/pipeline/RenderPipeline <init> (Lnet/minecraft/resources/Identifier;Ljava/util/Map;Lnet/minecraft/client/renderer/ShaderDefines;Ljava/util/Collection;[Lcom/mojang/renderpearl/api/pipeline/ColorTargetState;Lcom/mojang/renderpearl/api/pipeline/DepthStencilState;Lcom/mojang/renderpearl/api/pipeline/PolygonMode;Z[Lcom/mojang/blaze3d/vertex/VertexFormat;Lcom/mojang/renderpearl/api/pipeline/PrimitiveTopology;I)V
 accessible field com/mojang/renderpearl/frontend/FrontendGpuDevice backend Lcom/mojang/renderpearl/backend/api/GpuDeviceBackend;
 ## OpenGL
 accessible class com/mojang/renderpearl/backend/opengl/GlDevice
@@ -31,6 +31,7 @@ accessible field com/mojang/renderpearl/backend/opengl/GlBuffer handle I
 mutable field com/mojang/renderpearl/backend/opengl/GlBuffer handle I
 accessible field com/mojang/renderpearl/backend/common/BaseGpuBuffer size J
 mutable field com/mojang/renderpearl/backend/common/BaseGpuBuffer size J
+accessible method com/mojang/renderpearl/backend/opengl/GlCommandEncoder awaitSubmit (JJ)Z
 ## Vulkan
 accessible field com/mojang/renderpearl/backend/vulkan/VulkanGpuBuffer$Direct vmaAllocation J
 accessible field com/mojang/renderpearl/backend/vulkan/VulkanGpuBuffer$Direct mappingRefCount I

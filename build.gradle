@@ -65,23 +65,14 @@ subprojects {
                 includeGroup "curse.maven"
             }
         }
+        maven { url "https://maven.neoforged.net/releases" }
+        maven { url "https://maven.neoforged.net/snapshots" }
         maven { // Fabric ASM for Porting Lib
             url = "https://jitpack.io/"
             content { includeGroupAndSubgroups("com.github") }
         }
-//        maven {
-//            name = "Valkyrien Skies Internal"
-//            url = 'https://maven.valkyrienskies.org'
-//            allowInsecureProtocol = true
-//            content {
-//                includeGroup "org.valkyrienskies.core"
-//            }
-//        }
+        maven { url = "https://repo.spongepowered.org/repository/maven-public" } // Mixin
         maven { url "https://maven.shedaniel.me/" }
-//        maven { url = "https://mvn.devos.one/releases" } // Porting Lib releases
-//        maven { url = "https://mvn.devos.one/snapshots" } // Create and several dependencies, Registrate
-//        maven { url = "https://maven.createmod.net" } // Create, Ponder, Flywheel
-//        maven { url = "https://maven.jamieswhiteshirt.com/libs-release" } // Reach Entity Attributes
         maven {
             name = "Sinytra"
             url = "https://maven.su5ed.dev/releases"
@@ -94,37 +85,19 @@ subprojects {
             name = "FallenBreath"
             url = uri("https://maven.fallenbreath.me/releases")
         }
-        maven { url = "https://repo.spongepowered.org/repository/maven-public" } // Mixin
         maven { url = "https://maven.bawnorton.com/releases" } // Mixin Squared
         maven { url 'https://maven.wispforest.io' } // owo lib
         maven {
             name = 'Kotlin for Forge'
             url = 'https://thedarkcolour.github.io/KotlinForForge/'
         }
-//        maven { // NeoOculus dependency
-//            name = "TauMC"
-//            url = "https://maven.taumc.org/releases"
-//        }
-//        maven { url = "https://maven.blamejared.com/" } // Hex Casting
         maven { // YetAnotherConfigLib
             url = "https://maven.isxander.dev/releases"
             name = "Xander Maven"
         }
-//        maven {
-//            name = "Fuzs Mod Resources"
-//            url = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven/"
-//        }// Forge Config API Port
         maven { // fzzy config
             name = "FzzyMaven"
             url = "https://maven.fzzyhmstrs.me/"
-        }
-        maven {
-            name = "Maven for PR #3403" // https://github.com/neoforged/NeoForge/pull/3403
-            url = uri("https://prmaven.neoforged.net/NeoForge/pr3403")
-            content {
-                includeModule("net.neoforged", "neoforge")
-                includeModule("net.neoforged", "testframework")
-            }
         }
     }
 

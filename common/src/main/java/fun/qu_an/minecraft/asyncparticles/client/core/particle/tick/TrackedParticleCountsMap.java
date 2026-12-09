@@ -2,10 +2,10 @@ package fun.qu_an.minecraft.asyncparticles.client.core.particle.tick;
 
 import fun.qu_an.minecraft.asyncparticles.client.util.ReentrantSpinLock;
 import fun.qu_an.minecraft.asyncparticles.client.util.SpinLock;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import net.minecraft.core.particles.ParticleLimit;
 
-public class TrackedParticleCountsMap extends Object2IntOpenHashMap<ParticleLimit> {
+public class TrackedParticleCountsMap extends Reference2IntOpenHashMap<ParticleLimit> {
 	private final SpinLock spinLock = new ReentrantSpinLock();
 
 	@Override

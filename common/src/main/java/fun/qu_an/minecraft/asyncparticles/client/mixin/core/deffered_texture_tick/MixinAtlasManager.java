@@ -5,7 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
-import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.resources.model.sprite.AtlasManager;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -16,8 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
-@Mixin(TextureManager.class)
-public class MixinTextureManager {
+@Mixin(AtlasManager.class)
+public class MixinAtlasManager {
 	@Unique
 	private static boolean asyncparticles$deferredTickEnabled = true;
 
@@ -37,7 +37,7 @@ public class MixinTextureManager {
 	}
 
 	/**
-	 * When TextureManager.close() is called (typically before reload),
+	 * When AtlasManager.close() is called (typically before reload),
 	 * disable deferred ticks to prevent stale callbacks from trying to
 	 * upload textures on already-destroyed GPU resources.
 	 */

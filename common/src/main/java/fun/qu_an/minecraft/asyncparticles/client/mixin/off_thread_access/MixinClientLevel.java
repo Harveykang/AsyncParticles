@@ -30,15 +30,15 @@ public abstract class MixinClientLevel extends Level {
 	@Final
 	private List<AbstractClientPlayer> players;
 
+	protected MixinClientLevel(WritableLevelData levelData, ResourceKey<Level> dimension, RegistryAccess registryAccess, Holder<DimensionType> dimensionTypeRegistration, boolean isClientSide, int maxChainedNeighborUpdates) {
+		super(levelData, dimension, registryAccess, dimensionTypeRegistration, isClientSide, maxChainedNeighborUpdates);
+	}
+
 	@Shadow
 	public abstract void addEntity(Entity entity);
 
 	@Shadow
 	public abstract void removeEntity(int id, Entity.RemovalReason removalReason);
-
-	protected MixinClientLevel(WritableLevelData writableLevelData, ResourceKey<Level> resourceKey, RegistryAccess registryAccess, Holder<DimensionType> holder, boolean bl, boolean bl2, long l, int i) {
-		super(writableLevelData, resourceKey, registryAccess, holder, bl, bl2, l, i);
-	}
 
 	@Inject(method = "addEntity", at = @At("HEAD"), cancellable = true, order = 500)
 	private void onAddEntity(Entity entity, CallbackInfo ci) {

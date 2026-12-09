@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.narration.NarrationTrigger;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -45,7 +46,7 @@ public class ButtonListEntry extends AbstractConfigListEntry<Void> {
 		button.setX(rightToLeft ? x : x + entryWidth - button.getWidth());
 		button.setY(y);
 		button.active = isEditable();
-		button.extractRenderState(graphics, mouseX, mouseY, delta);
+		button.extractRenderState(graphics);
 	}
 
 	@Override
@@ -56,5 +57,10 @@ public class ButtonListEntry extends AbstractConfigListEntry<Void> {
 	@Override
 	public List<Button> narratables() {
 		return widgets;
+	}
+
+	@Override
+	public NarrationPriority narrationPriority(NarrationTrigger narrationTrigger) {
+		return NarrationPriority.of(this.isFocused(), false, narrationTrigger);
 	}
 }

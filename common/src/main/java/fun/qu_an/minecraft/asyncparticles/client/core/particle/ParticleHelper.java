@@ -66,12 +66,7 @@ public class ParticleHelper {
 			&& particle instanceof SingleQuadParticle tsp
 			&& GpuParticleBehavior.getInstance().canRenderFast(tsp)) {
 			// We just use the light cache slot for gpu, but never really enable it.
-			int lightColor;
-			try {
-				lightColor = addon.asyncparticles$invoke_getLightCoords(0f);
-			} catch (MissingPaletteEntryException ignore) {
-				lightColor = 0;
-			}
+			int lightColor = addon.asyncparticles$invoke_getLightCoords(0f);
 			addon.asyncparticles$setLight(lightColor);
 		}
 	}

@@ -51,7 +51,7 @@ public class MixinLevelChunkSection {
 		return call;
 	}
 
-	@WrapMethod(method = "getNoiseBiome")
+	@WrapMethod(method = "getBiome")
 	public Holder<Biome> onGetNoiseBiome(int x, int y, int z, Operation<Holder<Biome>> original) {
 		Holder<Biome> call;
 		try {

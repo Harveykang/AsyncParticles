@@ -3,7 +3,7 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleEngineAddon;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.ParticleHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.TrackedParticleCountsMap;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import net.minecraft.client.particle.*;
 import net.minecraft.core.particles.ParticleLimit;
 import org.spongepowered.asm.mixin.Final;
@@ -23,7 +23,7 @@ public class MixinParticleEngine implements ParticleEngineAddon {
 	@Mutable
 	@Shadow
 	@Final
-	private Object2IntOpenHashMap<ParticleLimit> trackedParticleCounts;
+	private Reference2IntOpenHashMap<ParticleLimit> trackedParticleCounts;
 	@Mutable
 	@Final
 	@Shadow

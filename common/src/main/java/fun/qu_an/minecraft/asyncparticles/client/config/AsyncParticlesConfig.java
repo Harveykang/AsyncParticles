@@ -15,7 +15,6 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Contract;
 import org.slf4j.Logger;
 
@@ -291,7 +290,7 @@ public class AsyncParticlesConfig {
 			boolean cullUnderwaterParticleType = true;
 
 			private void flat() {
-				particle$particleLimit = Mth.clamp(particleLimit, MIN_PARTICLE_LIMIT, MAX_PARTICLE_LIMIT);
+				particle$particleLimit = Math.clamp(particleLimit, MIN_PARTICLE_LIMIT, MAX_PARTICLE_LIMIT);
 				particle$cleanupStrategy = requireNonNullElse(cleanupStrategy, ParticleCleanupStrategy.PARALLEL_WITH_TICK);
 				particle$parallelQueueRemoval = parallelQueueRemoval;
 //				particle$parallelQueueEviction = parallelQueueEviction;
@@ -333,7 +332,7 @@ public class AsyncParticlesConfig {
 				tick$gpuOnlyAsyncParticleTick = gpuOnlyAsyncParticleTick;
 				tick$tickWeatherAsync = tickWeatherAsync && !ModListHelper.PHYSICSMOD_LOADED;
 				tick$deferredTextureTick = deferredTextureTick && !ModListHelper.AXIOM_LOADED;
-				tick$failPerSecLimit = Mth.clamp(failPerSecLimit, 0, 256);
+				tick$failPerSecLimit = Math.clamp(failPerSecLimit, 0, 256);
 				tick$suppressCME = suppressCME;
 				tick$syncAnimationClasses = new LinkedHashSet<>(syncAnimationClasses);
 				tick$syncParticleClasses = new LinkedHashSet<>(syncParticleClasses);
@@ -404,7 +403,7 @@ public class AsyncParticlesConfig {
 
 			private void flat() {
 				create$rainEffect = requireNonNullElse(rainEffect, RainEffect.ALWAYS);
-				create$tickRainBlockingRange = Mth.clamp(tickRainBlockingRange, 10, 512);
+				create$tickRainBlockingRange = Math.clamp(tickRainBlockingRange, 10, 512);
 			}
 
 			private void fold() {

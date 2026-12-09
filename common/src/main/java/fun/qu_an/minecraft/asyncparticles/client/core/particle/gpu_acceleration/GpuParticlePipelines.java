@@ -1,11 +1,11 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
 import com.mojang.renderpearl.backend.opengl.GlConst;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
@@ -15,6 +15,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.api.v0.IrisProgram;
 import org.lwjgl.opengl.ARBVertexAttribBinding;
+import org.lwjgl.opengl.GL33C;
 
 import java.util.Map;
 
@@ -63,8 +64,7 @@ public class GpuParticlePipelines {
 				original1.isCull(),
 				vertexFormats,
 				original1.getPrimitiveTopology(),
-				original1.pushConstantSize(),
-				original1.getSortKey());
+				original1.pushConstantSize());
 			if (ModListHelper.IRIS_LOADED) {
 				IrisApi.getInstance().assignPipeline(pipeline,
 					translucent ? IrisProgram.PARTICLES_TRANSLUCENT : IrisProgram.PARTICLES);
@@ -78,7 +78,7 @@ public class GpuParticlePipelines {
 		if (Backends.gl.vertexAttribBinding()) {
 			int attribLocation = 0;
 			for (VertexFormatElement element : format.getElements()) {
-				GlStateManager._enableVertexAttribArray(attribLocation);
+				GL33C.glEnableVertexAttribArray(attribLocation);
 				int glExternalId = GlConst.toGlExternalId(element.format());
 				int glType = GlConst.toGlType(element.format());
 				boolean isIntegerFormat = GlConst.isGlFormatInteger(glExternalId);
@@ -104,12 +104,12 @@ public class GpuParticlePipelines {
 				boolean isIntegerFormat = GlConst.isGlFormatInteger(glExternalId);
 				boolean isNormalizedFormat = GlConst.isFormatNormalized(element.format());
 				int channelCount = GlConst.glFormatChannelCount(glExternalId);
-				GlStateManager._enableVertexAttribArray(attributeIndex);
+				GL33C.glEnableVertexAttribArray(attributeIndex);
 
 				if (isIntegerFormat) {
-					GlStateManager._vertexAttribIPointer(attributeIndex, channelCount, glType, vertexSize, element.offset());
+					GL33C.glVertexAttribIPointer(attributeIndex, channelCount, glType, vertexSize, element.offset());
 				} else {
-					GlStateManager._vertexAttribPointer(attributeIndex, channelCount, glType, isNormalizedFormat, vertexSize, element.offset());
+					GL33C.glVertexAttribPointer(attributeIndex, channelCount, glType, isNormalizedFormat, vertexSize, element.offset());
 				}
 
 //				GL33C.glVertexAttribDivisor(attributeIndex, format.getStepRate());

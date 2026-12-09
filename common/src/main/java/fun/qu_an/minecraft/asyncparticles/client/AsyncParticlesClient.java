@@ -13,8 +13,5 @@ public class AsyncParticlesClient {
 		if (!IS_CLIENT) {
 			return;
 		}
-		if (MORE_CULLING_LOADED) {
-//			MoreCullingCompat.init();
-		}
 	}
 }
