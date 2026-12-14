@@ -3,7 +3,7 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.off_thread_access;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -20,7 +20,7 @@ public abstract class MixinEntity_Early {
 	private void wrapRemove(Entity.RemovalReason removalReason, Operation<Void> original) {
 		if (ThreadUtil.isOnParticleThread()) {
 			ThreadUtil.enqueueClientTask(() -> original.call(removalReason));
-			Diagnostic.wtfEntityLifecycle();
+			Diagnostic.onWorkerEntityLifecycle();
 		} else {
 			original.call(removalReason);
 		}
@@ -30,7 +30,7 @@ public abstract class MixinEntity_Early {
 	private void onSetRemoved(Entity.RemovalReason removalReason, CallbackInfo ci) {
 		if (ThreadUtil.isOnParticleThread()) {
 			ThreadUtil.enqueueClientTask(() -> setRemoved(removalReason));
-			Diagnostic.wtfEntityLifecycle();
+			Diagnostic.onWorkerEntityLifecycle();
 			ci.cancel();
 		}
 	}

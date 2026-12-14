@@ -302,23 +302,28 @@ public class CollideUtil {
 	}
 
 
+	@Nullable
 	public static BlockHitResult rayCast(ClientLevel level, Vec3 start, Vec3 end) {
 		double shortestDistance = Double.MAX_VALUE;
 		BlockHitResult hitResult = null;
 		Vec3 hit = null;
 		for (Iterator<AbstractContraptionEntity> it = CreateUtil.forEachContraption(level); it.hasNext(); ) {
 			AbstractContraptionEntity entity = it.next();
+			if (entity.getContraption() == null) {
+				continue;
+			}
 			BlockHitResult hitResult1 = ContraptionHandlerClient.rayTraceContraption(start, end, entity);
 			if (hitResult1 != null && hitResult1.getType() != HitResult.Type.MISS) {
-				Vec3 hit1 = entity.toGlobalVector(hitResult1.getLocation(), 1.0F);
-				double hitDiff = start.y - hit1.y;
-				if (shortestDistance > hitDiff) {
+				Vec3 hit1 = CreateUtil.toWorldHitPos(entity, hitResult1.getLocation());
+				double distance = abs(start.x - hit1.x) + abs(start.y - hit1.y) + abs(start.z - hit1.z);
+				if (distance < shortestDistance) {
+					shortestDistance = distance;
 					hitResult = hitResult1;
 					hit = hit1;
 				}
 			}
 		}
-		if (hitResult == null || hitResult.getType() == HitResult.Type.MISS) {
+		if (hitResult == null) {
 			return null;
 		}
 		return new BlockHitResult(hit, hitResult.getDirection(), BlockPos.containing(hit), hitResult.isInside());
@@ -332,6 +337,9 @@ public class CollideUtil {
 		AbstractContraptionEntity entity = null;
 		for (Iterator<AbstractContraptionEntity> it = CreateUtil.forEachContraption(level); it.hasNext(); ) {
 			AbstractContraptionEntity entity1 = it.next();
+			if (entity1.getContraption() == null) {
+				continue;
+			}
 			AABB bb0;
 			AABB entity1Bb = entity1 instanceof CarriageContraptionEntity
 				? (bb0 = CreateUtil.getBoundingBox(entity1)).inflate(0, max(max(bb0.getXsize(), bb0.getZsize()) - bb0.getYsize() * 0.3, 0), 0)
@@ -340,17 +348,18 @@ public class CollideUtil {
 				continue;
 			}
 			BlockHitResult hitResult1 = ContraptionHandlerClient.rayTraceContraption(start, end, entity1);
-			if (hitResult1 != null) {
-				Vec3 hit1 = entity1.toGlobalVector(hitResult1.getLocation(), 1.0F);
-				double hitDiff = start.y - hit1.y;
-				if (shortestDistance > hitDiff) {
+			if (hitResult1 != null && hitResult1.getType() != HitResult.Type.MISS) {
+				Vec3 hit1 = CreateUtil.toWorldHitPos(entity1, hitResult1.getLocation());
+				double distance = abs(start.x - hit1.x) + abs(start.y - hit1.y) + abs(start.z - hit1.z);
+				if (distance < shortestDistance) {
+					shortestDistance = distance;
 					hitResult = hitResult1;
 					hit = hit1;
 					entity = entity1;
 				}
 			}
 		}
-		if (hitResult == null || hitResult.getType() == HitResult.Type.MISS) {
+		if (hitResult == null) {
 			return null;
 		}
 		return new ContraptionHitResult(CreateUtil.getContactPointMotion(entity, hit),

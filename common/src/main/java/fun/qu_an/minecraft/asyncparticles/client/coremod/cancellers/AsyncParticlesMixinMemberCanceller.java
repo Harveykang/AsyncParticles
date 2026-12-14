@@ -1,5 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.coremod.cancellers;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.coremod.mixin_extension.member_canceller.MixinMemberCanceller;
 
 import java.util.List;
@@ -14,10 +15,10 @@ public class AsyncParticlesMixinMemberCanceller implements MixinMemberCanceller 
 				 "team.teampotato.ruok.mixin.minecraft.particle.ParticleManagerMixin",
 				 "com.moepus.flerovium.mixins.Particle.SingleQuadParticleMixin",
 				 "io.github.fabricators_of_create.porting_lib.mixin.client.ParticleEngineMixin",
-				 "qouteall.imm_ptl.core.mixin.client.particle.MixinParticleEngine",
 				 "net.diebuddies.mixins.weather.MixinParticleEngine",
 				 "me.fzzyhmstrs.particle_core.mixins.ParticleManagerAsyncMixin"
 				-> true;
+			case "qouteall.imm_ptl.core.mixin.client.particle.MixinParticleEngine" -> ImmPtlEarlyCompat.AVAILABLE;
 			default -> false;
 		};
 	}
@@ -36,13 +37,13 @@ public class AsyncParticlesMixinMemberCanceller implements MixinMemberCanceller 
 			case "net.diebuddies.mixins.weather.MixinParticleEngine" ->
 				"tick".equals(mixinMethodName);
 			case "qouteall.imm_ptl.core.mixin.client.particle.MixinParticleEngine" ->
-				"onTickParticle".equals(mixinMethodName);
+				ImmPtlEarlyCompat.AVAILABLE && "onTickParticle".equals(mixinMethodName);
 			case "team.teampotato.ruok.mixin.minecraft.ParticleManagerMixin" ->
 				"tick".equals(mixinMethodName);
 			case "team.teampotato.ruok.mixin.minecraft.particle.ParticleManagerMixin" ->
 				"tick".equals(mixinMethodName);
 			case "me.fzzyhmstrs.particle_core.mixins.ParticleManagerAsyncMixin" ->
-				"particle_core_synchronizeParticleAdds".equals(mixinMethodName);
+				"particle_core_synchronizeParticleAdds".equals(mixinMethodName) || "particle_core_asyncParticleTicking".equals(mixinMethodName);
 			default -> false;
 		};
 	}

@@ -1,10 +1,10 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration;
 
-import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.platform.Window;
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
-import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmersivePortalsCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particle_core.ParticleCoreCompat;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -19,9 +19,10 @@ import java.util.Map;
 
 public interface IParticleRenderer extends Closeable {
 	static boolean shouldRenderParticle(GpuParticleAddon gpuParticle, Vec3 camPos) {
+		// Skip Particle Core distance culling because this camera position may not match portal views.
 		return gpuParticle.asyncparticles$shouldRender()
-			&& (!ModListHelper.IMMERSIVE_PORTALS_LOADED || ImmersivePortalsCompat.shouldRenderParticle(gpuParticle))
-			&& (!ModListHelper.PARTICLE_CORE_LOADED || ParticleCoreCompat.shouldRenderParticle(gpuParticle, camPos));
+			&& (ImmPtlEarlyCompat.AVAILABLE || !ModListHelper.PARTICLE_CORE_LOADED
+			|| ParticleCoreCompat.shouldRenderParticle(gpuParticle, camPos));
 	}
 
 	static void prepareShader(ShaderInstance shader) {
@@ -92,8 +93,10 @@ public interface IParticleRenderer extends Closeable {
 	/**
 	 * Called per tick.
 	 * Called on main thread.
+	 *
+	 * @return Required capacity (the max of the published tick and append counts).
 	 */
-	void flushBufferAndSwap(Vec3 prevGpuCamPos);
+	int flushBufferAndSwap(Vec3 prevGpuCamPos);
 
 	/**
 	 * Called per tick.
@@ -107,7 +110,7 @@ public interface IParticleRenderer extends Closeable {
 
 	/**
 	 * Called per tick.
-	 * Called on non-main thread.
+	 * Extracts a tick snapshot after particle ticks, on the main or worker thread.
 	 */
 	<T extends Collection<TextureSheetParticle>> void tick(Vec3 cameraPos, Map<ParticleRenderType, T> particles);
 
@@ -119,7 +122,7 @@ public interface IParticleRenderer extends Closeable {
 	void append(Vec3 cameraPos, TextureSheetParticle tsp);
 
 	/**
-	 * Called multiple per frame, but only computed once.
+	 * Called multiple per frame, recomputing when the camera or partial tick changes.
 	 * Called on main thread.
 	 */
 	void compute(Camera camera, float partialTicks);
@@ -128,11 +131,18 @@ public interface IParticleRenderer extends Closeable {
 	 * Ensures the previously submitted compute dispatch has completed.
 	 * Called on the render thread, right before the GPU particle draw.
 	 */
-	ComputeResult awaitCompute();
+	ParticleLayout awaitCompute();
 
 	void render(ParticleRenderType renderType);
 
-	void resize(int particleLimit);
+	default void resize(int capacity) {
+		resize(capacity, true);
+	}
+
+	/**
+	 * @param preserveRendering When false, the renderer may discard the published frame. Preserve any in-progress tick data.
+	 */
+	void resize(int capacity, boolean preserveRendering);
 
 	Collection<ParticleRenderType> getComputeLayers();
 
@@ -140,4 +150,6 @@ public interface IParticleRenderer extends Closeable {
 
 	@Override
 	void close();
+
+	int pendingAppendCount();
 }

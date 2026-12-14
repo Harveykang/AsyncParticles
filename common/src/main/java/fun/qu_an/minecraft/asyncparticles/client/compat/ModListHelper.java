@@ -20,6 +20,8 @@ public class ModListHelper {
 	public static final boolean FABRIC_SODIUM_LOADED = isFabricModLoaded("sodium");
 	public static final boolean FORGE_SODIUM_LOADED = isForgeModLoaded("sodium");
 	public static final boolean FORGE_EMBEDDIUM_LOADED = isForgeModLoaded("embeddium");
+	public static final boolean TRACK_SODIUM_SPRITES = (SODIUM_LOADED || FORGE_EMBEDDIUM_LOADED)
+		&& classExists("me.jellysquid.mods.sodium.client.render.texture.SpriteContentsExtended");
 	/* Sodium Extra */
 	public static final boolean FABRIC_SODIUM_EXTRA_LOADED = isFabricModLoaded("sodium-extra");
 	/* IRIS */
@@ -118,9 +120,29 @@ public class ModListHelper {
 	public static final boolean LAMBDYNLIGHTS_LOADED = isModLoaded("lambdynlights");
 	/* Immersive Portals */
 	public static final boolean IMMERSIVE_PORTALS_LOADED = isModLoaded("immersive_portals")
-		|| isModLoaded("immersive_portals_core");
+		|| isModLoaded("immersive_portals_core") || isModLoaded("imm_ptl") || isModLoaded("imm_ptl_core");
+	/* Particle Storm */
+	public static final boolean PARTICLE_STORM_LOADED = isModLoaded("particlestorm");
+	public static final boolean FABRIC_PARTICLE_STORM_LOADED = isFabricModLoaded("particlestorm");
+	public static final boolean FORGE_PARTICLE_STORM_LOADED = isForgeModLoaded("particlestorm");
+	public static final boolean PARTICLE_STORM_LATER_THAN_1_4_3_1 = PARTICLE_STORM_LOADED
+		&& versionCheck("particlestorm", "1.4.3.1", null);
+	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_5_0 = FORGE_PARTICLE_STORM_LOADED
+		&& versionCheck("particlestorm", "1.5.0", null);
+	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_5_4 = FORGE_PARTICLE_STORM_LOADED
+		&& versionCheck("particlestorm", "1.5.4", null);
+	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_6_0 = FORGE_PARTICLE_STORM_LOADED
+		&& versionCheck("particlestorm", "1.6.0", null);
+	/* Confluence: Otherworld */
+	public static final boolean CONFLUENCE_LOADED = isModLoaded("confluence");
+	/* Opal Light */
+	public static final boolean OPAL_LIGHT_LOADED = isForgeModLoaded("opallight");
+	public static final boolean OPAL_LIGHT_LATER_THAN_1_2_3_3 = OPAL_LIGHT_LOADED
+		&& versionCheck("opallight", "1.2.3.3", null);
 	/* CosyCritters */
 	public static final boolean COSYCRITTERS_LOADED = isModLoaded("cosycritters");
+	/* Ancient Remnants */
+	public static final boolean ANCIENT_REMNANTS_LOADED = isModLoaded("ancient_remnants");
 	/* Reign of Nether */
 	public static final boolean REIGNOFNETHER_LOADED = isModLoaded("reignofnether");
 	/* Accelerated Rendering */
@@ -131,12 +153,14 @@ public class ModListHelper {
 		&& !PcDisable.INSTANCE.getDisabledOptimizations().getDisableOptimizations().contains("ASYNC");
 	/* Polytone */
 	public static final boolean POLYTONE_LOADED = isModLoaded("polytone");
+	public static final boolean POLYTONE_CUSTOM_PARTICLES_EXISTS = POLYTONE_LOADED
+		&& classExists("net.mehvahdjukaar.polytone.particle.CustomParticleType$Instance");
 	/* Goop */
 	public static final boolean GOOP_LOADED = isModLoaded("goop");
 	/* Async */
 	public static final boolean ASYNC_LOADED = isModLoaded("async");
 	/* Ruok */
-	public static final boolean RUOK_LOADED = isModLoaded("ruok");
+	public static final boolean RUOK_LOADED = isModLoaded("ruok") || isModLoaded("ruokmod");
 
 	@ExpectPlatform
 	private static boolean isForge() {

@@ -9,6 +9,7 @@ import fun.qu_an.minecraft.asyncparticles.client.util.GameUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.chunk.MissingPaletteEntryException;
 import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -23,8 +24,13 @@ public abstract class MixinParticle_LightCache extends MixinParticle {
 			return;
 		}
 		BlockPos blockPos = GameUtil.SHARED_POS.get().set(x, y, z);
-		int light = level.isLoaded(blockPos) ? LevelRenderer.getLightColor(level, blockPos) : 0;
-		if (ConfigHelper.fixParticleLightOnSableSublevel()) {
+		int light;
+		try {
+			light = level.isLoaded(blockPos) ? LevelRenderer.getLightColor(level, blockPos) : 0;
+		} catch (MissingPaletteEntryException ignored) {
+			light = 0;
+		}
+		if (ConfigHelper.fixParticleLightOnVsShips()) {
 			asyncparticles$setLight(asyncparticles$calcLight(light));
 		} else {
 			asyncparticles$setLight(light);
@@ -39,7 +45,12 @@ public abstract class MixinParticle_LightCache extends MixinParticle {
 		} else {
 			Vector3d transformed = asyncparticles$vsShip.getWorldToShip().transformPosition(x, y, z, new Vector3d());
 			BlockPos pos = GameUtil.SHARED_POS.get().set(transformed.x, transformed.y, transformed.z);
-			int shipLight = level.isLoaded(pos) ? LevelRenderer.getLightColor(level, pos) : 0;
+			int shipLight;
+			try {
+				shipLight = level.hasChunkAt(pos) ? LevelRenderer.getLightColor(level, pos) : 0;
+			} catch (MissingPaletteEntryException ignored) {
+				shipLight = 0;
+			}
 			return Math.max(light & 0xFFFF, shipLight & 0xFFFF) | // max for block, min for sky
 				Math.min(light & 0xFFFF0000, shipLight & 0xFFFF0000);
 		}

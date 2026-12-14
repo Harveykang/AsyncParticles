@@ -10,20 +10,20 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
-import java.util.LinkedHashSet;
-import java.util.Properties;
-import java.util.Set;
+import java.util.*;
 
 import static fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper.*;
 
 public class AsyncParticlesMixinConfig {
 	public static final Path MIXIN_CONFIG_FILE = Path.of("config", AsyncParticlesClient.MOD_ID, AsyncParticlesClient.MOD_ID + "-mixin.properties");
-	public static final int VERSION = 3;
+	public static final int VERSION = 4;
+	static final boolean REQUIRE_SAFE_ENTITY_ACCESS = IRONS_SPELLBOOKS_LOADED ||
+		MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED ||
+		IMMERSIVE_PORTALS_LOADED || ANCIENT_REMNANTS_LOADED;
 	static String COMMENTS = """
+		safeLegacyRandom: Boolean. Isolate LegacyRandomSource state on particle workers.
 		safeBlockEntityMap: Boolean. Make 'LevelChunk#blockEntities' thread-safe.
-		safeClassInstanceMultiMap: Boolean. Make 'ClassInstanceMultiMap' thread-safe.
-		safeLegacyRandomSource: Boolean. Make LegacyRandomSource thread-safe.
+		safeEntityAccess: Boolean. Make client entity storage safe for particle threads.
 		particle$splitTick: Boolean. Enable recursive particle tick.
 		particle$noCulling: A comma-separated list of classes extending 'Particle' that should not be culled.
 		particle$noLightCache: A comma-separated list of classes extending 'Particle' that should not use the light cache.
@@ -59,25 +59,35 @@ public class AsyncParticlesMixinConfig {
 
 		MixinConfigObj configObj = new MixinConfigObj();
 		configObj.read(properties);
-		configObj = upgrade(configObj.version, configObj);
+		configObj = upgrade(configObj.version, configObj, properties);
 
 		configObj.flat();
 		save(configObj);
 	}
 
 	@Contract
-	private static MixinConfigObj upgrade(int ver, MixinConfigObj configObj) {
-		if (VERSION != 3) {
+	private static MixinConfigObj upgrade(int ver, MixinConfigObj configObj, Properties properties) {
+		if (VERSION != 4) {
 			throw new RuntimeException("I forgot to update the upgrade method.");
 		}
-		return switch (ver) {
-			case 3 -> configObj;
-			case 2 -> {
-				configObj.safeLegacyRandomSource = true;
-				yield configObj;
+		switch (ver) {
+			case 4 -> {
 			}
-			default -> new MixinConfigObj();
-		};
+			case 2, 3 -> {
+				if (!properties.containsKey("safeEntityAccess")) {
+					configObj.safeEntityAccess |= MixinConfigObj.getBoolean(properties, "safeClassInstanceMultiMap", false);
+				}
+				if (!properties.containsKey("polytone$MixinEnabled")) {
+					configObj.polytone$MixinEnabled = MixinConfigObj.getBoolean(properties, "polytone$CompatEnabled", configObj.polytone$MixinEnabled);
+				}
+				configObj.safeLegacyRandom = false;
+			}
+			case 1 -> configObj.safeLegacyRandom = false;
+			default -> {
+				return new MixinConfigObj();
+			}
+		}
+		return configObj;
 	}
 
 	static void save() throws IOException {
@@ -98,10 +108,6 @@ public class AsyncParticlesMixinConfig {
 		configObj.write(properties);
 		try (OutputStream os = Files.newOutputStream(MIXIN_CONFIG_FILE)) {
 			properties.store(os, COMMENTS);
-		}
-		// Don't use methods otherwise throw exception
-		if (CONFIG != null) {
-			CONFIG.safeLegacyRandomSource = configObj.safeLegacyRandomSource;
 		}
 	}
 
@@ -132,10 +138,13 @@ public class AsyncParticlesMixinConfig {
 		}
 
 		int version = 0;
-		boolean safeClassInstanceMultiMap = IRONS_SPELLBOOKS_LOADED || MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED
-			|| SUBTLE_EFFECTS_LOADED;
+		boolean safeEntityAccess = REQUIRE_SAFE_ENTITY_ACCESS || POLYTONE_LOADED;
 		boolean safeBlockEntityMap = false;
-		boolean safeLegacyRandomSource = true;
+		boolean safeLegacyRandom = false;
+		boolean immersivePortals$MixinEnabled = true;
+		boolean polytone$MixinEnabled = false;
+		boolean particlestorm$MixinEnabled = false;
+		boolean opallight$MixinEnabled = false;
 		Set<String> particle$noCulling = new LinkedHashSet<>();
 
 		{
@@ -148,7 +157,9 @@ public class AsyncParticlesMixinConfig {
 
 		{
 			particle$noLightCache.add("dev.shadowsoffire.gateways.client.GatewayParticle");
+			particle$noLightCache.add("einstein.subtle_effects.particle.FireflyParticle");
 			particle$noLightCache.add("com.chailotl.particular.particles.FireflyParticle");
+			particle$noLightCache.add("com.leclowndu93150.particular.particles.FireflyParticle");
 			particle$noLightCache.add("com.lowdragmc.photon.client.gameobject.FXObject");
 			particle$noLightCache.add("net.diebuddies.minecraft.weather.WeatherParticle");
 		}
@@ -186,15 +197,19 @@ public class AsyncParticlesMixinConfig {
 
 		private void fold() {
 			assertNotGlobal();
-			safeClassInstanceMultiMap = toSaveConfig.safeClassInstanceMultiMap;
+			safeEntityAccess = toSaveConfig.safeEntityAccess;
 			safeBlockEntityMap = toSaveConfig.safeBlockEntityMap;
-			safeLegacyRandomSource = toSaveConfig.safeLegacyRandomSource;
+			safeLegacyRandom = toSaveConfig.safeLegacyRandom;
 			particle$noCulling = toSaveConfig.particle$noCulling;
 			particle$noLightCache = toSaveConfig.particle$noLightCache;
 			particle$lockProvider = toSaveConfig.particle$lockProvider;
 			particle$lockRequired = toSaveConfig.particle$lockRequired;
 			replaceRandom = toSaveConfig.replaceRandom;
 			create$contraptionNoParticleCollision = toSaveConfig.create$contraptionNoParticleCollision;
+			immersivePortals$MixinEnabled = toSaveConfig.immersivePortals$MixinEnabled;
+			polytone$MixinEnabled = toSaveConfig.polytone$MixinEnabled;
+			particlestorm$MixinEnabled = toSaveConfig.particlestorm$MixinEnabled;
+			opallight$MixinEnabled = toSaveConfig.opallight$MixinEnabled;
 		}
 
 		private void read(Properties properties) {
@@ -204,17 +219,20 @@ public class AsyncParticlesMixinConfig {
 			} catch (NumberFormatException ignored) {
 			}
 			MixinConfigObj defaultConfig = new MixinConfigObj();
-			safeClassInstanceMultiMap = IRONS_SPELLBOOKS_LOADED || MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED
-				|| SUBTLE_EFFECTS_LOADED
-				|| getBoolean(properties, "safeClassInstanceMultiMap", defaultConfig.safeClassInstanceMultiMap);
+			safeEntityAccess = REQUIRE_SAFE_ENTITY_ACCESS ||
+				getBoolean(properties, "safeEntityAccess", defaultConfig.safeEntityAccess);
 			safeBlockEntityMap = getBoolean(properties, "safeBlockEntityMap", defaultConfig.safeBlockEntityMap);
-			safeLegacyRandomSource = getBoolean(properties, "safeLegacyRandomSource", defaultConfig.safeLegacyRandomSource);
+			safeLegacyRandom = getBoolean(properties, "safeLegacyRandom", defaultConfig.safeLegacyRandom);
 			particle$noCulling = getSet(properties, "particle$noCulling", defaultConfig.particle$noCulling);
 			particle$noLightCache = getSet(properties, "particle$noLightCache", defaultConfig.particle$noLightCache);
 			particle$lockProvider = getSet(properties, "particle$lockProvider", defaultConfig.particle$lockProvider);
 			particle$lockRequired = getSet(properties, "particle$lockRequired", defaultConfig.particle$lockRequired);
 			replaceRandom = getSet(properties, "replaceRandom", defaultConfig.replaceRandom);
 			create$contraptionNoParticleCollision = getSet(properties, "create$contraptionNoParticleCollision", defaultConfig.create$contraptionNoParticleCollision);
+			immersivePortals$MixinEnabled = getBoolean(properties, "immersivePortals$MixinEnabled", defaultConfig.immersivePortals$MixinEnabled);
+			polytone$MixinEnabled = getBoolean(properties, "polytone$MixinEnabled", defaultConfig.polytone$MixinEnabled);
+			particlestorm$MixinEnabled = getBoolean(properties, "particlestorm$MixinEnabled", defaultConfig.particlestorm$MixinEnabled);
+			opallight$MixinEnabled = getBoolean(properties, "opallight$MixinEnabled", defaultConfig.opallight$MixinEnabled);
 		}
 
 		void flat() {
@@ -223,15 +241,19 @@ public class AsyncParticlesMixinConfig {
 
 		private void write(Properties properties) {
 			properties.setProperty("version", Integer.toString(version));
-			properties.setProperty("safeClassInstanceMultiMap", Boolean.toString(safeClassInstanceMultiMap));
+			properties.setProperty("safeEntityAccess", Boolean.toString(safeEntityAccess));
 			properties.setProperty("safeBlockEntityMap", Boolean.toString(safeBlockEntityMap));
-			properties.setProperty("safeLegacyRandomSource", Boolean.toString(safeLegacyRandomSource));
+			properties.setProperty("safeLegacyRandom", Boolean.toString(safeLegacyRandom));
 			properties.setProperty("particle$noCulling", String.join(",", particle$noCulling));
 			properties.setProperty("particle$noLightCache", String.join(",", particle$noLightCache));
 			properties.setProperty("particle$lockProvider", String.join(",", particle$lockProvider));
 			properties.setProperty("particle$lockRequired", String.join(",", particle$lockRequired));
 			properties.setProperty("replaceRandom", String.join(",", replaceRandom));
 			properties.setProperty("create$contraptionNoParticleCollision", String.join(",", create$contraptionNoParticleCollision));
+			properties.setProperty("immersivePortals$MixinEnabled", Boolean.toString(immersivePortals$MixinEnabled));
+			properties.setProperty("polytone$MixinEnabled", Boolean.toString(polytone$MixinEnabled));
+			properties.setProperty("particlestorm$MixinEnabled", Boolean.toString(particlestorm$MixinEnabled));
+			properties.setProperty("opallight$MixinEnabled", Boolean.toString(opallight$MixinEnabled));
 		}
 
 		private static Set<String> getSet(Properties properties, String key, Set<String> defaultValue) {
@@ -318,22 +340,22 @@ public class AsyncParticlesMixinConfig {
 			this.replaceRandom = replaceRandom;
 		}
 
-		void setSafeLegacyRandomSource(boolean safeLegacyRandomSource) {
+		boolean isSafeEntityAccess() {
+			return safeEntityAccess;
+		}
+
+		void setSafeEntityAccess(boolean safeEntityAccess) {
 			assertNotGlobal();
-			this.safeLegacyRandomSource = safeLegacyRandomSource;
+			this.safeEntityAccess = safeEntityAccess;
 		}
 
-		boolean isSafeLegacyRandomSource() {
-			return safeLegacyRandomSource;
+		boolean isSafeLegacyRandom() {
+			return safeLegacyRandom;
 		}
 
-		boolean isSafeClassInstanceMultiMap() {
-			return safeClassInstanceMultiMap;
-		}
-
-		void setSafeClassInstanceMultiMap(boolean safeClassInstanceMultiMap) {
+		void setSafeLegacyRandom(boolean safeLegacyRandom) {
 			assertNotGlobal();
-			this.safeClassInstanceMultiMap = safeClassInstanceMultiMap;
+			this.safeLegacyRandom = safeLegacyRandom;
 		}
 
 		boolean isSafeBlockEntityMap() {
@@ -353,6 +375,42 @@ public class AsyncParticlesMixinConfig {
 		void setContraptionNoParticleCollision(Set<String> contraptionNoParticleCollision) {
 			assertNotGlobal();
 			this.create$contraptionNoParticleCollision = contraptionNoParticleCollision;
+		}
+
+		boolean isImmersivePortalsMixinEnabled() {
+			return immersivePortals$MixinEnabled;
+		}
+
+		void setImmersivePortalsMixinEnabled(boolean immersivePortals$MixinEnabled) {
+			assertNotGlobal();
+			this.immersivePortals$MixinEnabled = immersivePortals$MixinEnabled;
+		}
+
+		boolean isPolytoneMixinEnabled() {
+			return polytone$MixinEnabled;
+		}
+
+		void setPolytoneMixinEnabled(boolean polytone$MixinEnabled) {
+			assertNotGlobal();
+			this.polytone$MixinEnabled = polytone$MixinEnabled;
+		}
+
+		boolean isParticleStormMixinEnabled() {
+			return particlestorm$MixinEnabled;
+		}
+
+		void setParticleStormMixinEnabled(boolean particlestorm$MixinEnabled) {
+			assertNotGlobal();
+			this.particlestorm$MixinEnabled = particlestorm$MixinEnabled;
+		}
+
+		boolean isOpalLightMixinEnabled() {
+			return opallight$MixinEnabled;
+		}
+
+		void setOpalLightMixinEnabled(boolean opallight$MixinEnabled) {
+			assertNotGlobal();
+			this.opallight$MixinEnabled = opallight$MixinEnabled;
 		}
 	}
 }

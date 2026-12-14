@@ -3,16 +3,15 @@ package fun.qu_an.minecraft.asyncparticles.client.compat.vs2;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.foundation.collision.Matrix3d;
 import fun.qu_an.minecraft.asyncparticles.client.compat.create.CreateUtil;
-import fun.qu_an.minecraft.asyncparticles.client.util.ParticleThreadLocal;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 import org.joml.primitives.AABBd;
-import org.spongepowered.asm.mixin.Unique;
 import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.core.api.ships.ClientShip;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 import org.valkyrienskies.mod.common.VSGameUtilsKt;
 
@@ -73,6 +72,17 @@ public class VSCompat {
 		}
 		Vector3d result = ship.getShipToWorld().transformPosition(ValkyrienSkies.toJOML(original).add(0.5, 0.5, 0.5)).sub(0.5, 0.5, 0.5);
 		return ValkyrienSkies.toMinecraft(result);
+	}
+
+	public static Vec3 toWorldPosition(Vec3 position, AbstractContraptionEntity entity) {
+		Vec3 anchor = entity.getAnchorVec();
+		ClientShip ship = VSGameUtilsKt.getLoadedShipManagingPos((ClientLevel) entity.level(), anchor.x, anchor.y, anchor.z);
+		if (ship == null) {
+			return position;
+		}
+		Vector3d worldPosition = ship.getRenderTransform().getShipToWorld()
+			.transformPosition(position.x, position.y, position.z, new Vector3d());
+		return ValkyrienSkies.toMinecraft(worldPosition);
 	}
 
 	public static Matrix3d asMatrix(Matrix3d original,

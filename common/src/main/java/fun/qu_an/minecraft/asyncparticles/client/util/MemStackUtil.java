@@ -1,5 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.util;
 
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import org.lwjgl.system.MemoryStack;
 
 public class MemStackUtil {

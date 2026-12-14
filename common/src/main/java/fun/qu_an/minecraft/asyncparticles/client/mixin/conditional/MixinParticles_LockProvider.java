@@ -1,8 +1,8 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.SpinLockProvider;
-import fun.qu_an.minecraft.asyncparticles.client.util.ReentrantSpinLock;
-import fun.qu_an.minecraft.asyncparticles.client.util.SpinLock;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ReentrantSpinLock;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SpinLock;
 import net.minecraft.client.particle.Particle;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;

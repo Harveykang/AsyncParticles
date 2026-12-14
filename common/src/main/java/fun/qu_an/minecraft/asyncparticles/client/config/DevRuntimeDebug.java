@@ -1,9 +1,14 @@
 package fun.qu_an.minecraft.asyncparticles.client.config;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormDiagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backend;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.GlCommands;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
 
@@ -43,6 +48,45 @@ public class DevRuntimeDebug {
 				GpuParticleBehavior.getInstance().close();
 				changed = transformFeedbackGlCommand != TransformFeedbackGlCommand.AUTO || directStateAccess != TriState.DEFAULT;
 			}
+		}
+	}
+
+	public static void debugAllDiagnostics() {
+		ThreadUtil.assertOnMainThread();
+		AsyncTickBehavior ticks = AsyncTickBehavior.getInstance();
+		ticks.awaitParticleTasks();
+		Diagnostic.reset();
+		AsyncParticlesConfig.LOGGER.info("[AsyncParticles] Triggering all diagnostics for testing.");
+
+		// Entity lifecycle and GPU tick failures each disable async ticking.
+		ticks.getTickTaskManager().submitImmediately(Diagnostic::onWorkerEntityLifecycle);
+		ticks.awaitParticleTasks();
+		Diagnostic.reset();
+
+		Exception error = new IllegalStateException("AsyncParticles diagnostic test");
+		ParticleAsyncMode mode = AsyncParticlesConfig.tick$particleAsyncMode;
+		boolean gpuOnly = AsyncParticlesConfig.tick$gpuOnlyAsyncParticleTick;
+		try {
+			AsyncParticlesConfig.tick$particleAsyncMode = ParticleAsyncMode.SEQUENTIAL;
+			AsyncParticlesConfig.tick$gpuOnlyAsyncParticleTick = false;
+			Diagnostic.errorParticleRenderOnMainThread(error);
+			ticks.getTickTaskManager().submitImmediately(() -> {
+				Diagnostic.illegalEntityStorageAccess();
+				Diagnostic.illegalBlockEntityStorageAccess();
+				Diagnostic.onWorkerLegacyRandomAccess();
+				Diagnostic.errorAsyncAnimateTick(error);
+				Diagnostic.errorAsyncWeatherTick(error);
+				Diagnostic.errorAsyncParticleTick(error);
+				Diagnostic.errorAsyncGpuParticleTick(error);
+			});
+			ticks.awaitParticleTasks();
+		} finally {
+			AsyncParticlesConfig.tick$particleAsyncMode = mode;
+			AsyncParticlesConfig.tick$gpuOnlyAsyncParticleTick = gpuOnly;
+		}
+		Diagnostic.onLinkFailure(error);
+		if (ParticleStormEarlyCompat.AVAILABLE) {
+			ParticleStormDiagnostic.onLinkFailure(error);
 		}
 	}
 

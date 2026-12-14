@@ -9,8 +9,15 @@
     "minVersion": "0.5.0"
   },
   "client": [
+    "conditional.forge.MixinClientLevel_SafeEntityAccess_Off",
+    "conditional.forge.MixinClientLevel_SafeEntityAccess_On",
     "compat.forge.flerovium.MixinSingleQuadParticleMixin",
     "compat.forge.gateways.MixinGatewayParticle",
+    "compat.forge.particlestorm.MixinMolangParticleEngine",
+    "compat.forge.particlestorm.MixinMolangParticleManager",
+    "compat.forge.particlestorm.MixinParticleEngine",
+    "compat.forge.particlestorm.v1_4_x.MixinMolangParticleEngine",
+    "compat.forge.particlestorm.v1_5_0.MixinMolangParticleManager",
     "compat.forge.prettyrain.MixinGroundFogParticle",
     "compat.forge.prettyrain.MixinGroundFogRenderType",
     "compat.forge.prettyrain.MixinRainParticle",

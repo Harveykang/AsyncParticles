@@ -171,6 +171,15 @@ dependencies {
 //    modLocalRuntime "maven.modrinth:draconic-evolution:3.1.2.604"
 //    modLocalRuntime "maven.modrinth:curios:5.12.1+1.20.1"
 //    modLocalRuntime "curse.maven:weather2-237746:5244118" // 2.8.3
+
+    /* ParticleStorm */
+    modCompileOnly('org.mesdag:ParticleStorm-forge-1.20.1:1.6.1') { transitive = false }
+
+    /* OpalLight */
+    modCompileOnly('org.mesdag:OpalLight-forge-1.20.1:1.2.3.5') { transitive = false }
+
+    /* Polytone */
+    modCompileOnly "maven.modrinth:polytone:keUL5Iuv" // 1.20-3.5.26 Forge
 }
 
 processResources {

@@ -1,15 +1,28 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration;
 
-import net.minecraft.client.particle.ParticleRenderType;
+import java.util.Collection;
 
-public final class LayerBatch {
-	public final ParticleRenderType layer;
-	public int tickOffset;    // particle index in source buffer
+public class LayerBatch {
+	public final IParticleBatchKey key;
+	public int tickOffset;
 	public int tickCount;
-	public int appendOffset;  // particle index in append region (relative to particleLimit)
+	public int appendOffset;
 	public int appendCount;
+	public int targetOffset;
 
-	public LayerBatch(ParticleRenderType layer) {
-		this.layer = layer;
+	public LayerBatch(IParticleBatchKey key) {
+		this.key = key;
+	}
+
+	public int count() {
+		return tickCount + appendCount;
+	}
+
+	public static int totalAppendCount(Collection<LayerBatch> batches) {
+		int count = 0;
+		for (LayerBatch batch : batches) {
+			count += batch.appendCount;
+		}
+		return count;
 	}
 }

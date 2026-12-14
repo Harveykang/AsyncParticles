@@ -1,5 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.util;
 
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
 import net.minecraft.ReportedException;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -19,7 +21,7 @@ import static java.lang.Math.abs;
 import static org.joml.Math.max;
 
 public class GameUtil {
-	public static final ParticleThreadLocal<BlockPos.MutableBlockPos> SHARED_POS = ParticleThreadLocal.withInitial(BlockPos.MutableBlockPos::new);
+	public static final ParticleThreadLocal<BlockPos.MutableBlockPos> SHARED_POS = ParticleThreadLocal.withInitial(ThreadUtil::isOnMainThread, BlockPos.MutableBlockPos::new);
 	private static final AABB INFINITE_AABB = new AABB(Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
 
 	public static AABB infinityAABB() {

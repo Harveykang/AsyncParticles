@@ -1,17 +1,19 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.physicsmod;
 
 import com.bawnorton.mixinsquared.TargetHandler;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.diebuddies.minecraft.ParticleSpawner;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = ClientLevel.class, priority = 1100)
 public class MixinClientLevel {
+	@Dynamic
 	@TargetHandler(
 		name = "addParticle",
 		mixin = "net.diebuddies.mixins.MixinClientLevel"

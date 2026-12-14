@@ -1,6 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.addon;
 
-import fun.qu_an.minecraft.asyncparticles.client.util.SpinLock;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SpinLock;
 
 public interface SpinLockProvider {
 	/**

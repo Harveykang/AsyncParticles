@@ -3,9 +3,11 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.create;
 import com.simibubi.create.content.kinetics.fan.AirFlowParticle;
 import com.simibubi.create.content.kinetics.steamEngine.SteamJetParticle;
 import com.simibubi.create.foundation.particle.AirParticle;
+import fun.qu_an.minecraft.asyncparticles.client.util.GameUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.chunk.MissingPaletteEntryException;
 import org.spongepowered.asm.mixin.Mixin;
 
 @Mixin({AirFlowParticle.class, AirParticle.class, SteamJetParticle.class})
@@ -17,8 +19,14 @@ public abstract class MixinParticle_LightCache
 		if (level == null) {
 			return;
 		}
-		BlockPos blockpos = BlockPos.containing(x, y, z);
-		int light = level.isLoaded(blockpos) ? LevelRenderer.getLightColor(level, blockpos) : 0;
+		BlockPos blockPos = GameUtil.SHARED_POS.get().set(x, y, z);
+		int light;
+		try {
+			light = level.isLoaded(blockPos) ? LevelRenderer.getLightColor(level, blockPos) : 0;
+		} catch (MissingPaletteEntryException ignored) {
+			light = 0;
+		}
 		asyncparticles$setLight(light);
 	}
+
 }

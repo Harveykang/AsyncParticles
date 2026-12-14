@@ -5,7 +5,7 @@ import com.simibubi.create.content.contraptions.Contraption;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.RainEffect;
 import fun.qu_an.minecraft.asyncparticles.client.mixin.compat.create.AccessorMatrix3d;
-import fun.qu_an.minecraft.asyncparticles.client.util.HeightMap;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.HeightMap;
 import it.unimi.dsi.fastutil.longs.Long2FloatMap;
 import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -24,7 +24,7 @@ import java.util.List;
  */
 public class ContraptionRainBlocking {
 	public static ContraptionHeightMap getAttachedContractionHeightMap(ClientLevel level) {
-		return ((ContraptionHeightMapProvider) level).asyncparticles$getHeightMap();
+		return ((ContraptionProvider) level).asyncparticles$getHeightMap();
 	}
 
 	/**
@@ -83,10 +83,19 @@ public class ContraptionRainBlocking {
 	                                    int centerX,
 	                                    int centerZ,
 	                                    int range) {
-		ContraptionHeightMapProvider mapProvider = (ContraptionHeightMapProvider) level;
+		ContraptionProvider mapProvider = (ContraptionProvider) level;
 		ContraptionHeightMap heightMap = mapProvider.asyncparticles$getHeightMap();
 		heightMap.beginUpdate(centerX, centerZ, range);
+		try {
+			fillRainBlocking(level, heightMap, centerX, centerZ, range);
+			heightMap.commitUpdate();
+		} catch (Throwable failure) {
+			heightMap.abortUpdate();
+			throw failure;
+		}
+	}
 
+	private static void fillRainBlocking(ClientLevel level, ContraptionHeightMap heightMap, int centerX, int centerZ, int range) {
 		final double queryMinX = centerX - range + 0.5;
 		final double queryMaxX = centerX + range + 0.5;
 		final double queryMinZ = centerZ - range + 0.5;
@@ -124,8 +133,6 @@ public class ContraptionRainBlocking {
 				heightMap,
 				tempHeightMap);
 		}
-
-		heightMap.commitUpdate();
 	}
 
 	private static void checkRainBlocking(AbstractContraptionEntity entity,

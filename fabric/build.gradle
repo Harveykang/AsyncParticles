@@ -63,6 +63,15 @@ dependencies {
     // 否则被模组重写的原版方法不会正确重映射...
     modCompileOnly("com.simibubi.create:create-fabric-1.20.1:$fabric_create_version")
 
+    /* ParticleStorm */
+    modCompileOnly('org.mesdag:ParticleStorm-fabric-1.20.1:1.4.4') { transitive = false }
+
+    /* OpalLight */
+    modCompileOnly('org.mesdag:OpalLight-forge-1.20.1:1.2.3.5') { transitive = false }
+
+    /* Polytone */
+    modCompileOnly "maven.modrinth:polytone:vDB2gv9o" // 1.20-3.5.26 Fabric
+
     /* Physics Mod */
     modCompileOnly "maven.modrinth:physicsmod:3.0.14"
     if (rootProject.physics_enabled == 'true') {

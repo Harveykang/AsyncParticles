@@ -14,13 +14,13 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Group;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import pigcart.particlerain.ParticleSpawner;
 import pigcart.particlerain.config.ParticleData;
-import pigcart.particlerain.config.Whitelist;
 import pigcart.particlerain.particle.StreakParticle;
 
 @Mixin(ParticleSpawner.class)
@@ -102,18 +102,18 @@ public class MixinParticleSpawner {
 		return !data.needsSkyAccess || CreateCompat.canSpawnWeatherParticleFloorToInt(level, x, y, z);
 	}
 
-	@WrapOperation(method = "tickBlockFX", at = @At(value = "NEW",
-		target = "(Lnet/minecraft/client/multiplayer/ClientLevel;DDDLnet/minecraft/core/Direction;Lpigcart/particlerain/config/Whitelist$BlockList;)Lpigcart/particlerain/particle/StreakParticle;"))
+	@WrapOperation(method = "tickBlockFX", at = @At(value = "NEW", remap = false,
+		target = "Lpigcart/particlerain/particle/StreakParticle;"))
 	private static StreakParticle onTickBlockFX(ClientLevel level,
 	                                            double x,
 	                                            double y,
 	                                            double z,
 	                                            Direction direction,
-	                                            Whitelist.BlockList blockList,
+	                                            @Coerce Object blockListOrData,
 	                                            Operation<StreakParticle> original,
 	                                            @Local(ordinal = 0) ParticleData opts) {
 		if (!opts.needsSkyAccess || CreateCompat.canSpawnWeatherParticleFloorToInt(level, x, y, z)) {
-			return original.call(level, x, y, z, direction, blockList);
+			return original.call(level, x, y, z, direction, blockListOrData);
 		} else {
 			return null;
 		}

@@ -5,6 +5,8 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import com.mojang.logging.LogUtils;
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backend;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
@@ -63,13 +65,19 @@ public class AsyncParticlesConfig {
 	public static Set<String> tick$syncParticleClasses = new LinkedHashSet<>();
 	public static boolean rendering$gpuAcceleration;
 	public static boolean rendering$appendNewParticlesToRenderer;
+	public static boolean rendering$shrinkGpuParticleBuffers;
 	public static ComputeExecutionStage rendering$computeExecutionStage;
 	public static boolean rendering$tickRendererOnMainThread;
 	public static ParticleCullingMode rendering$particleCulling;
 	public static boolean rendering$cullWeathers;
 	public static RainEffect valkyrienSkies$rainEffect;
 	public static boolean valkyrienSkies$fixParticleLights;
-	public static boolean sable$fixParticleLights;
+	public static boolean polytone$asyncTick;
+	public static boolean polytone$gpuOnlyAsyncTick;
+	public static boolean polytone$gpuRendering;
+	public static boolean particleStorm$gpuRendering;
+	public static boolean opalLight$gpuRenderingCompatibility;
+	public static boolean opalLight$destructionColorPrediction;
 	public static RainEffect create$rainEffect;
 	public static int create$tickRainBlockingRange;
 	public static boolean mobile$multiDrawWorkaround;
@@ -192,9 +200,19 @@ public class AsyncParticlesConfig {
 			return;
 		}
 		configObj = upgrade(configObj.version, configObj);
+		ConfigObj.Tick defaults = new ConfigObj.Tick();
+		configObj.tick.syncParticleClasses = mergeDefaults(defaults.syncParticleClasses, configObj.tick.syncParticleClasses);
+		configObj.tick.syncAnimationClasses = mergeDefaults(defaults.syncAnimationClasses, configObj.tick.syncAnimationClasses);
 
 		configObj.flat();
 		save(configObj);
+	}
+
+	private static Set<String> mergeDefaults(Set<String> defaults, Set<String> configured) {
+		if (configured != null) {
+			defaults.addAll(configured);
+		}
+		return defaults;
 	}
 
 	@Contract
@@ -256,6 +274,9 @@ public class AsyncParticlesConfig {
 		Tick tick = new Tick();
 		Rendering rendering = new Rendering();
 		ValkyrienSkies valkyrienSkies = new ValkyrienSkies();
+		Polytone polytone = new Polytone();
+		ParticleStorm particleStorm = new ParticleStorm();
+		OpalLight opalLight = new OpalLight();
 		Create create = new Create();
 		Mobile mobile = new Mobile();
 
@@ -267,6 +288,9 @@ public class AsyncParticlesConfig {
 			tick.flat();
 			rendering.flat();
 			valkyrienSkies.flat();
+			polytone.flat();
+			particleStorm.flat();
+			opalLight.flat();
 			create.flat();
 			mobile.flat();
 		}
@@ -276,13 +300,16 @@ public class AsyncParticlesConfig {
 			tick.fold();
 			rendering.fold();
 			valkyrienSkies.fold();
+			polytone.fold();
+			particleStorm.fold();
+			opalLight.fold();
 			create.fold();
 			mobile.fold();
 		}
 
 		@Override
 		public int hashCode() {
-			return Objects.hash(particle, tick, rendering, valkyrienSkies, create, mobile);
+			return Objects.hash(particle, tick, rendering, valkyrienSkies, polytone, particleStorm, opalLight, create, mobile);
 		}
 
 		static class Particle {
@@ -316,7 +343,7 @@ public class AsyncParticlesConfig {
 		}
 
 		static class Tick {
-			boolean animationTickMode = !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED;
+			boolean animationTickMode = !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED && !PARTICLE_STORM_LOADED;
 			ParticleAsyncMode particleAsyncMode = ParticleAsyncMode.SEQUENTIAL;
 			boolean gpuOnlyAsyncParticleTick = false;
 			boolean tickWeatherAsync = !PHYSICSMOD_LOADED;
@@ -332,11 +359,16 @@ public class AsyncParticlesConfig {
 
 			{
 				syncParticleClasses.add("pigcart.particlerain.particle.BlockDisplayParticle");
+				syncParticleClasses.add("org.mesdag.particlestorm.particle.MolangParticleInstance");
+				syncParticleClasses.add("com.goby56.wakes.particle.custom.SplashPlaneParticle");
+				syncParticleClasses.add("com.leclowndu93150.wakes.particle.custom.SplashPlaneParticle");
+				syncParticleClasses.add("com.endertech.minecraft.mods.adchimneys.particles.ModernSmokeParticle$Instance");
 			}
 
 			private void flat() {
-				tick$animationTickMode = !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED && animationTickMode;
-				tick$particleAsyncMode = requireNonNullElse(particleAsyncMode, ParticleAsyncMode.SEQUENTIAL);
+				tick$animationTickMode = !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED && !PARTICLE_STORM_LOADED && animationTickMode;
+				tick$particleAsyncMode = (POLYTONE_LOADED || PHYSICSMOD_LOADED) && particleAsyncMode == ParticleAsyncMode.SPLIT
+					? ParticleAsyncMode.SEQUENTIAL : requireNonNullElse(particleAsyncMode, ParticleAsyncMode.SEQUENTIAL);
 				tick$gpuOnlyAsyncParticleTick = gpuOnlyAsyncParticleTick;
 				tick$tickWeatherAsync = tickWeatherAsync && !PHYSICSMOD_LOADED;
 				tick$deferredTextureTick = deferredTextureTick && !AXIOM_LOADED;
@@ -365,10 +397,11 @@ public class AsyncParticlesConfig {
 			ParticleCullingMode particleCulling = ParticleCullingMode.SPHERE;
 			boolean gpuAcceleration = Backends.supportsGpuAcceleration();
 			boolean appendNewParticlesToRenderer = true;
-			ComputeExecutionStage computeExecutionStage = Backends.backend == Backend.OPENGL_ON_ES
+			boolean shrinkGpuParticleBuffers = true;
+			ComputeExecutionStage computeExecutionStage = ImmPtlEarlyCompat.AVAILABLE || Backends.backend == Backend.OPENGL_ON_ES
 				? ComputeExecutionStage.PARTICLE_RENDERING : ComputeExecutionStage.LEVEL_RENDERING;
 			public boolean tickRendererOnMainThread = false;
-			boolean cullWeathers = true;
+			boolean cullWeathers = !CONFLUENCE_LOADED;
 
 			private Rendering() {
 			}
@@ -377,10 +410,11 @@ public class AsyncParticlesConfig {
 				rendering$particleCulling = requireNonNullElse(particleCulling, ParticleCullingMode.SPHERE);
 				rendering$gpuAcceleration = gpuAcceleration && Backends.supportsGpuAcceleration();
 				rendering$appendNewParticlesToRenderer = appendNewParticlesToRenderer;
-				rendering$computeExecutionStage = Backends.backend == Backend.OPENGL_ON_ES
+				rendering$shrinkGpuParticleBuffers = shrinkGpuParticleBuffers;
+				rendering$computeExecutionStage = ImmPtlEarlyCompat.AVAILABLE || Backends.backend == Backend.OPENGL_ON_ES
 					? ComputeExecutionStage.PARTICLE_RENDERING
 					: requireNonNullElse(computeExecutionStage, ComputeExecutionStage.LEVEL_RENDERING);
-				rendering$cullWeathers = cullWeathers;
+				rendering$cullWeathers = !CONFLUENCE_LOADED && cullWeathers;
 				rendering$tickRendererOnMainThread = tickRendererOnMainThread;
 			}
 
@@ -388,6 +422,7 @@ public class AsyncParticlesConfig {
 				particleCulling = rendering$particleCulling;
 				gpuAcceleration = rendering$gpuAcceleration;
 				appendNewParticlesToRenderer = rendering$appendNewParticlesToRenderer;
+				shrinkGpuParticleBuffers = rendering$shrinkGpuParticleBuffers;
 				computeExecutionStage = rendering$computeExecutionStage;
 				tickRendererOnMainThread = rendering$tickRendererOnMainThread;
 				cullWeathers = rendering$cullWeathers;
@@ -412,9 +447,63 @@ public class AsyncParticlesConfig {
 			}
 		}
 
+		static class Polytone {
+			private Polytone() {
+			}
+
+			boolean asyncTick = true;
+			boolean gpuOnlyAsyncTick = false;
+			boolean gpuRendering = true;
+
+			private void flat() {
+				polytone$asyncTick = asyncTick;
+				polytone$gpuOnlyAsyncTick = gpuOnlyAsyncTick;
+				polytone$gpuRendering = gpuRendering;
+			}
+
+			private void fold() {
+				asyncTick = polytone$asyncTick;
+				gpuOnlyAsyncTick = polytone$gpuOnlyAsyncTick;
+				gpuRendering = polytone$gpuRendering;
+			}
+		}
+
+		static class ParticleStorm {
+			private ParticleStorm() {
+			}
+
+			boolean gpuRendering = true;
+
+			private void flat() {
+				particleStorm$gpuRendering = gpuRendering;
+			}
+
+			private void fold() {
+				gpuRendering = particleStorm$gpuRendering;
+			}
+		}
+
+		static class OpalLight {
+			private OpalLight() {
+			}
+
+			boolean gpuRenderingCompatibility = true;
+			boolean destructionColorPrediction = true;
+
+			private void flat() {
+				opalLight$gpuRenderingCompatibility = gpuRenderingCompatibility;
+				opalLight$destructionColorPrediction = destructionColorPrediction;
+			}
+
+			private void fold() {
+				gpuRenderingCompatibility = opalLight$gpuRenderingCompatibility;
+				destructionColorPrediction = opalLight$destructionColorPrediction;
+			}
+		}
+
 		static class Create {
 			RainEffect rainEffect = RainEffect.ALWAYS;
-			int tickRainBlockingRange = PARTICLERAIN_LOADED ? 32 : 16;
+			int tickRainBlockingRange = PARTICLERAIN_LOADED || PolytoneEarlyCompat.AVAILABLE ? 32 : 16;
 
 			private Create() {
 			}

@@ -1,5 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.config;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormDiagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 
 import java.util.List;
@@ -75,7 +76,7 @@ public class ConfigHelper {
 			.stream()
 			.map(className -> {
 				try {
-					return Class.forName(className);
+					return Class.forName(className, false, ConfigHelper.class.getClassLoader());
 				} catch (ClassNotFoundException e) {
 					return null;
 				}
@@ -85,7 +86,7 @@ public class ConfigHelper {
 	}
 
 	public static boolean isGpuParticles() {
-		return rendering$gpuAcceleration;
+		return rendering$gpuAcceleration && !Diagnostic.isTemporaryDisableGpuParticles();
 	}
 
 	public static boolean isParallelQueueRemoval() {
@@ -100,11 +101,15 @@ public class ConfigHelper {
 		return rendering$appendNewParticlesToRenderer;
 	}
 
+	public static boolean isShrinkGpuParticleBuffers() {
+		return rendering$shrinkGpuParticleBuffers;
+	}
+
 	public static boolean isGpuOnlyAsyncParticleTick() {
 		return tick$gpuOnlyAsyncParticleTick || Diagnostic.isTemporaryGpuOnlyAsyncParticleTick();
 	}
 
-	public static boolean mobileCompatMultiDraw() {
+	public static boolean mobileMultiDrawWorkaround() {
 		return mobile$multiDrawWorkaround;
 	}
 
@@ -132,11 +137,31 @@ public class ConfigHelper {
 		return AsyncParticlesConfig.valkyrienSkies$rainEffect;
 	}
 
-	public static boolean fixParticleLightOnSableSublevel() {
-		return sable$fixParticleLights;
-	}
-
 	public static boolean fixParticleLightOnVsShips() {
 		return valkyrienSkies$fixParticleLights;
+	}
+
+	public static boolean isPolytoneAsyncTick() {
+		return isAsyncParticleTick() && polytone$asyncTick;
+	}
+
+	public static boolean isParticleStormGpuRendering() {
+		return particleStorm$gpuRendering && isGpuParticles() && !ParticleStormDiagnostic.isTemporaryDisableGpuParticles();
+	}
+
+	public static boolean isOpalLightFixGpuCompat() {
+		return opalLight$gpuRenderingCompatibility;
+	}
+
+	public static boolean isOpalLightDestructionColorPrediction() {
+		return isOpalLightFixGpuCompat() && opalLight$destructionColorPrediction;
+	}
+
+	public static boolean isPolytoneGpuRendering() {
+		return isPolytoneAsyncTick() && isGpuParticles() && polytone$gpuRendering;
+	}
+
+	public static boolean isPolytoneGpuOnlyAsyncTick() {
+		return isPolytoneGpuRendering() && polytone$gpuOnlyAsyncTick;
 	}
 }

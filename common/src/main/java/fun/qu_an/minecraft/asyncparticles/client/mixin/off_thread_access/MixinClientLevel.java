@@ -1,6 +1,8 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.off_thread_access;
 
-import fun.qu_an.minecraft.asyncparticles.client.util.IterationSafeArrayList;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.AsyncReadArrayList;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.RealThreadLocalRandomSource;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.Holder;
@@ -10,8 +12,6 @@ import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
-import net.minecraft.world.level.levelgen.RandomSupport;
-import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.level.storage.WritableLevelData;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.asm.mixin.Final;
@@ -40,9 +40,9 @@ public abstract class MixinClientLevel extends Level {
 
 	@Inject(method = "<init>", at = @At("RETURN"))
 	private void onInit(CallbackInfo ci) {
-		players = new IterationSafeArrayList<>();
-		if (this.random.getClass() != SingleThreadedRandomSource.class) {
-			this.random = new SingleThreadedRandomSource(RandomSupport.generateUniqueSeed());
+		players = new AsyncReadArrayList<>(players, true, ThreadUtil::isOnMainThread);
+		if (this.random.getClass() != RealThreadLocalRandomSource.class) {
+			this.random = new RealThreadLocalRandomSource(ThreadUtil::isOnMainThread);
 		}
 	}
 

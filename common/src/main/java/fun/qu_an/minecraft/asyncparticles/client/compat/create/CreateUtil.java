@@ -8,6 +8,7 @@ import dev.architectury.injectables.annotations.ExpectPlatform;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.vs2.VSCompat;
 import fun.qu_an.minecraft.asyncparticles.client.mixin.compat.create.AccessorMatrix3d;
+import fun.qu_an.minecraft.asyncparticles.client.mixin.compat.create.AccessorWorldAttached;
 import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
 import fun.qu_an.minecraft.asyncparticles.client.util.GameUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -26,20 +27,31 @@ import java.util.function.Consumer;
 public class CreateUtil {
 	public static final float LENGTH_SQR_EPSILON = 0.001f;
 
-	public static Map<Integer, WeakReference<?>> loadedContraptions(LevelAccessor level) {
+	@SuppressWarnings("unchecked")
+	public static AccessorWorldAttached<Map<Integer, WeakReference<?>>> loadedContraptions() {
 		if (ModListHelper.IS_LEGACY_CREATE) {
-			return (Map) ContraptionHandler.loadedContraptions.get(level);
+			return (AccessorWorldAttached<Map<Integer, WeakReference<?>>>) ContraptionHandler.loadedContraptions;
 		}
-		return loadedContraptions0(level);
+		return loadedContraptions0();
 	}
 
 	@ExpectPlatform
-	private static Map<Integer, WeakReference<?>> loadedContraptions0(LevelAccessor level) {
+	private static AccessorWorldAttached<Map<Integer, WeakReference<?>>> loadedContraptions0() {
 		ExceptionUtil.throwAssertionError();
 		return null;
 	}
 
+	public static Map<Integer, WeakReference<?>> loadedContraptions(LevelAccessor level) {
+		return loadedContraptions().asyncparticles$getAttached().getOrDefault(level, Collections.emptyMap());
+	}
+
 	public static Collection<WeakReference<?>> contraptions(LevelAccessor level) {
+		if (level instanceof ContraptionProvider provider) {
+			Collection<WeakReference<?>> contraptions = provider.asyncparticles$getContraptions();
+			if (contraptions != null) {
+				return contraptions;
+			}
+		}
 		return loadedContraptions(level).values();
 	}
 
@@ -208,4 +220,8 @@ public class CreateUtil {
 		return original;
 	}
 
+	public static Vec3 toWorldHitPos(AbstractContraptionEntity entity, Vec3 localHit) {
+		Vec3 pos = entity.toGlobalVector(localHit, 1.0F);
+		return ModListHelper.VS_LOADED ? VSCompat.toWorldPosition(pos, entity) : pos;
+	}
 }

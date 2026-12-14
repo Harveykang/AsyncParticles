@@ -27,12 +27,12 @@ public class MixinConfigHelper {
 		return CONFIG.getReplaceRandom().stream().filter(ModListHelper::classExists).toList();
 	}
 
-	public static boolean isSafeLegacyRandomSource() {
-		return CONFIG.isSafeLegacyRandomSource();
+	public static boolean isSafeEntityAccess() {
+		return CONFIG.isSafeEntityAccess();
 	}
 
-	public static boolean isSafeClassInstanceMultiMap() {
-		return CONFIG.isSafeClassInstanceMultiMap();
+	public static boolean isSafeLegacyRandom() {
+		return CONFIG.isSafeLegacyRandom();
 	}
 
 	public static boolean isSafeBlockEntityMap() {
@@ -41,5 +41,21 @@ public class MixinConfigHelper {
 
 	public static Collection<String> getContraptionNoParticleCollision() {
 		return CONFIG.getContraptionNoParticleCollision().stream().filter(ModListHelper::classExists).toList();
+	}
+
+	public static boolean isImmersivePortalsMixinEnabled() {
+		return CONFIG.isImmersivePortalsMixinEnabled();
+	}
+
+	public static boolean isPolytoneMixinEnabled() {
+		return CONFIG.isPolytoneMixinEnabled();
+	}
+
+	public static boolean isParticleStormMixinEnabled() {
+		return CONFIG.isParticleStormMixinEnabled();
+	}
+
+	public static boolean isOpalLightMixinEnabled() {
+		return CONFIG.isOpalLightMixinEnabled();
 	}
 }

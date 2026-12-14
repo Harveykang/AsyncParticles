@@ -1,6 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.off_thread_access;
 
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,6 +30,7 @@ public abstract class MixinClientLevel_Early {
 					this.addEntity(id, entity);
 				}
 			});
+			Diagnostic.onWorkerEntityLifecycle();
 		}
 	}
 
@@ -37,6 +39,7 @@ public abstract class MixinClientLevel_Early {
 		if (ThreadUtil.isOnParticleThread()) {
 			ci.cancel();
 			ThreadUtil.enqueueClientTask(() -> this.removeEntity(id, removalReason));
+			Diagnostic.onWorkerEntityLifecycle();
 		}
 	}
 }

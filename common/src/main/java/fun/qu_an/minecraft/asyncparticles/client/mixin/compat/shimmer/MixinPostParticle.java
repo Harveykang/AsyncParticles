@@ -61,16 +61,6 @@ public abstract class MixinPostParticle extends MixinParticle implements LightCa
 		return ((ParticleAddon) parent).asyncparticles$isTicked();
 	}
 
-	@Override
-	public void asyncparticles$setRenderSync() {
-		((ParticleAddon) parent).asyncparticles$setRenderSync();
-	}
-
-	@Override
-	public boolean asyncparticles$isRenderSync() {
-		return ((ParticleAddon) parent).asyncparticles$isRenderSync();
-	}
-
 	public boolean asyncparticles$isEnabledLightCache() {
 		return ((LightCachedParticleAddon) parent).asyncparticles$isEnabledLightCache();
 	}
@@ -78,10 +68,6 @@ public abstract class MixinPostParticle extends MixinParticle implements LightCa
 	@Override
 	public boolean shouldCull() {
 		return ((ParticleAddon) parent).shouldCull();
-	}
-
-	public boolean asyncparticles$isVisibleOnScreen() {
-		return ((ParticleAddon) parent).asyncparticles$isVisibleOnScreen();
 	}
 
 	@Override

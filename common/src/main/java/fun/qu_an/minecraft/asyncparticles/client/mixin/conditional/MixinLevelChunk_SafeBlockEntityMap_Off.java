@@ -1,8 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
-import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
-import fun.qu_an.minecraft.asyncparticles.client.util.TrackedWriteMap;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.world.level.ChunkPos;
@@ -21,10 +19,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(value = LevelChunk.class)
+@Mixin(value = LevelChunk.class, priority = 500)
 public abstract class MixinLevelChunk_SafeBlockEntityMap_Off extends ChunkAccess {
 	@Shadow
 	@Final
@@ -37,22 +34,10 @@ public abstract class MixinLevelChunk_SafeBlockEntityMap_Off extends ChunkAccess
 	@Inject(method = "getBlockEntity(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/chunk/LevelChunk$EntityCreationType;)Lnet/minecraft/world/level/block/entity/BlockEntity;",
 		at = @At("HEAD"), cancellable = true)
 	private void onGetBlockEntity(BlockPos pos,
-	                              LevelChunk.EntityCreationType creationType,
-	                              CallbackInfoReturnable<BlockEntity> cir) {
+								  LevelChunk.EntityCreationType creationType,
+								  CallbackInfoReturnable<BlockEntity> cir) {
 		if (level.isClientSide && ThreadUtil.isOnParticleThread()) {
 			cir.setReturnValue(blockEntities.get(pos));
-		}
-	}
-
-	@Inject(method = "<init>*", at = @At("RETURN"))
-	private void onInit1(CallbackInfo ci) {
-		if (level.isClientSide) {
-			if (!(blockEntities instanceof TrackedWriteMap)) {
-				blockEntities = new TrackedWriteMap<>(Diagnostic::illegalBlockEntityStorageAccess, blockEntities);
-			}
-			if (!(pendingBlockEntities instanceof TrackedWriteMap)) {
-				pendingBlockEntities = new TrackedWriteMap<>(Diagnostic::illegalBlockEntityStorageAccess, pendingBlockEntities);
-			}
 		}
 	}
 }

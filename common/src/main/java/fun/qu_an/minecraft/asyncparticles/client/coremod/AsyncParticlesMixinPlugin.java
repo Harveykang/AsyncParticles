@@ -3,7 +3,11 @@ package fun.qu_an.minecraft.asyncparticles.client.coremod;
 import com.bawnorton.mixinsquared.canceller.MixinCancellerRegistrar;
 import com.bawnorton.mixinsquared.ext.ExtensionRegistrar;
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particle_core.ParticleCoreEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.MixinConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.coremod.adjusters.*;
 import fun.qu_an.minecraft.asyncparticles.client.coremod.cancellers.AsyncParticlesMixinCanceller;
@@ -67,22 +71,37 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 		}
 		return switch (split[0]) {
 			case "core" -> switch (split[1]) {
+				case "particle" -> switch (split[2]) {
+					case "light_cache" -> switch (split[3]) {
+						case "MixinParticle_LightCache_Byte" -> !OpalLightEarlyCompat.AVAILABLE;
+						case "MixinParticle_LightCache_Int" -> OpalLightEarlyCompat.AVAILABLE;
+						default -> true;
+					};
+					default -> true;
+				};
 				case "weather" -> !"MixinLevelRenderer_WeatherCulling".equals(split[2]) || !MORE_CULLING_LOADED;
 				default -> true;
 			};
 			case "off_thread_access" -> true;
 			case "conditional" -> switch (split[1]) {
-				case "MixinClassInstanceMultiMap_SafeClassInstanceMultiMap_On" ->
-					MixinConfigHelper.isSafeClassInstanceMultiMap();
-				case "MixinClassInstanceMultiMap_SafeClassInstanceMultiMap_Off" ->
-					!MixinConfigHelper.isSafeClassInstanceMultiMap();
+				case "MixinClassInstanceMultiMap_SafeEntityAccess_On",
+					 "MixinEntitySectionStorage_SafeEntityAccess_On",
+					 "MixinEntityLookup_SafeEntityAccess_On", "MixinEntityLookup_SafeEntityAccess_On_Late" ->
+					MixinConfigHelper.isSafeEntityAccess();
+				case "MixinClassInstanceMultiMap_SafeEntityAccess_Off",
+					 "MixinEntitySectionStorage_SafeEntityAccess_Off",
+					 "MixinEntityLookup_SafeEntityAccess_Off" ->
+					!MixinConfigHelper.isSafeEntityAccess();
 				case "MixinLevelChunk_SafeBlockEntityMap_On_Late", "MixinLevelChunk_SafeBlockEntityMap_On" ->
 					MixinConfigHelper.isSafeBlockEntityMap();
-				case "MixinLevelChunk_SafeBlockEntityMap_Off" -> !MixinConfigHelper.isSafeBlockEntityMap();
-				case "MixinLegacyRandomSource" -> !ASYNC_LOADED;
+				case "MixinLevelChunk_SafeBlockEntityMap_Off", "MixinLevelChunk_SafeBlockEntityMap_Off_Late" -> !MixinConfigHelper.isSafeBlockEntityMap();
+				case "MixinLegacyRandomSource_SafeLegacyRandom_On", "MixinLegacyRandomSource_SafeLegacyRandom_On_Early" -> MixinConfigHelper.isSafeLegacyRandom();
 				default -> true;
 			};
 			case "compat" -> switch (split[1]) {
+				case "polytone" -> PolytoneEarlyCompat.AVAILABLE;
+				case "opallight" -> OpalLightEarlyCompat.AVAILABLE;
+				case "particlestorm" -> ParticleStormEarlyCompat.AVAILABLE;
 				case "particlerain" -> PARTICLERAIN_LOADED;
 				case "particlerain_vs" -> PARTICLERAIN_LOADED && VS_LOADED;
 				case "particlerain_create" -> PARTICLERAIN_LOADED && CREATE_LOADED;
@@ -106,7 +125,7 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 				case "shimmer" -> SHIMMER_LOADED;
 				case "immediatelyfast" -> IMMEDIATELY_FAST_LOADED;
 				case "figura" -> FIGURA_LOADED;
-				case "immersive_portals" -> IMMERSIVE_PORTALS_LOADED;
+				case "immersive_portals" -> ImmPtlEarlyCompat.AVAILABLE;
 				case "cosycritters" -> COSYCRITTERS_LOADED;
 				case "goop" -> GOOP_LOADED;
 				default -> throw new IllegalArgumentException("Unknown compat mixin: " + mixinClassName);
@@ -114,6 +133,7 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 			case "fabric" -> switch (split[1]) {
 				case "core" -> !IS_FORGE;
 				case "compat" -> switch (split[2]) {
+					case "particlestorm" -> FABRIC_PARTICLE_STORM_LOADED && ParticleStormEarlyCompat.AVAILABLE;
 					case "effective" -> FABRIC_EFFECTIVE_LOADED;
 					case "effectual" -> FABRIC_EFFECTUAL_LOADED;
 					case "particular" -> FABRIC_PARTICULAR_LOADED;

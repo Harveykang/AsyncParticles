@@ -14,10 +14,7 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
-import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -62,6 +59,7 @@ public abstract class MixinParticle implements LightCachedParticleAddon, VSParti
 //			aabb, level, list);
 //	}
 
+	@Dynamic
 	@TargetHandler(
 		name = "checkShipCoords",
 		// FIXME: This is unstable
@@ -95,7 +93,7 @@ public abstract class MixinParticle implements LightCachedParticleAddon, VSParti
 		}
 		BlockPos blockPos = GameUtil.SHARED_POS.get().set(x, y, z);
 		int light = level.hasChunkAt(blockPos) ? LevelRenderer.getLightColor(level, blockPos) : 0;
-		if (ConfigHelper.fixParticleLightOnSableSublevel()) {
+		if (ConfigHelper.fixParticleLightOnVsShips()) {
 			asyncparticles$setLight(asyncparticles$calcLight(light));
 		} else {
 			asyncparticles$setLight(light);

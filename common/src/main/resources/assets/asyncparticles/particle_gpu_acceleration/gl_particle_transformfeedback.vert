@@ -18,6 +18,10 @@ in vec4 oColor;
 in vec4 Color;
 in ivec2 Light;
 in vec2 Rolls;
+#ifdef IMM_PTL_CLIPPING
+in vec3 BoundingBoxCenter;
+uniform vec4 ImmPtl_PortalPlane;
+#endif
 
 //#if defined(GL_ARB_uniform_buffer_object) || __VERSION__ >= 140
 //layout(std140) uniform FrameInfo {
@@ -55,9 +59,18 @@ out ivec2 UV2_3;
 
 // geom shader may be slower but more testing needed
 void main() {
+#ifdef ASYNCPARTICLES_GL_ON_ES
+    // SFPEW requires a position even with rasterizer discard enabled.
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+#endif
     vec3 pos = mix(oPosition, Position, PartialTick) + PartialCameraPos;
     float nroll = mix(Rolls.x, Rolls.y, PartialTick);
     float size = mix(Sizes.x, Sizes.y, PartialTick);
+#ifdef IMM_PTL_CLIPPING
+    if (dot(ImmPtl_PortalPlane.xyz, BoundingBoxCenter) + ImmPtl_PortalPlane.w <= 0.0) {
+        size = 0.0;
+    }
+#endif
     vec4 color = mix(oColor, Color, PartialTick);
 
     // code from flerovium but on gpu

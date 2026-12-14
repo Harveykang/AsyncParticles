@@ -3,24 +3,13 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle;
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.LightCachedParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
-import fun.qu_an.minecraft.asyncparticles.client.util.FrustumUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.*;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Particle.class)
 public abstract class MixinParticle implements ParticleAddon, GpuParticleAddon, LightCachedParticleAddon {
-	@Unique
-	private static final int RENDER_FLAG_SYNC = 1;
-	@Unique
-	private static final int RENDER_FLAG_ENABLE_CULL = 2;
-	@Unique
-	private static final int RENDER_FLAG_SHOULD_CULL = 4;
-
 	@Shadow
 	public abstract void remove();
 
@@ -35,8 +24,6 @@ public abstract class MixinParticle implements ParticleAddon, GpuParticleAddon, 
 	public ClientLevel level;
 	@Unique
 	private volatile boolean asyncparticles$ticked = true; // always true at first tick
-	@Unique
-	private byte asyncparticles$renderFlag = RENDER_FLAG_ENABLE_CULL;
 	@Unique
 	private boolean asyncparticles$enableLightCache = false;
 
@@ -77,16 +64,6 @@ public abstract class MixinParticle implements ParticleAddon, GpuParticleAddon, 
 	}
 
 	@Override
-	public void asyncparticles$setRenderSync() {
-		asyncparticles$renderFlag |= RENDER_FLAG_SYNC;
-	}
-
-	@Override
-	public boolean asyncparticles$isRenderSync() {
-		return (asyncparticles$renderFlag & RENDER_FLAG_SYNC) != 0;
-	}
-
-	@Override
 	public void asyncparticles$enableLightCache(boolean b) {
 		asyncparticles$enableLightCache = b;
 	}
@@ -95,15 +72,4 @@ public abstract class MixinParticle implements ParticleAddon, GpuParticleAddon, 
 		return asyncparticles$enableLightCache;
 	}
 
-	public boolean asyncparticles$shouldCull() {
-		return (asyncparticles$renderFlag & RENDER_FLAG_ENABLE_CULL) != 0;
-	}
-
-	public void asyncparticles$setNoCulling() {
-		asyncparticles$renderFlag &= ~RENDER_FLAG_ENABLE_CULL;
-	}
-
-	public boolean asyncparticles$isVisibleOnScreen() {
-		return (asyncparticles$renderFlag & RENDER_FLAG_SHOULD_CULL) != 0;
-	}
 }

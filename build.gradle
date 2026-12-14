@@ -61,6 +61,11 @@ subprojects {
             }
         }
         maven {
+            name = 'Confluence'
+            url = 'https://maven.confluence.ink/releases'
+            content { includeGroup 'org.mesdag' }
+        }
+        maven {
             name = "Valkyrien Skies Internal"
             url = 'https://maven.valkyrienskies.org'
             allowInsecureProtocol = true

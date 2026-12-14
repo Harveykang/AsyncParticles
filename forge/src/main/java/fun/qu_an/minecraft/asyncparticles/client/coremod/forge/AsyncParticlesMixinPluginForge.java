@@ -1,6 +1,8 @@
 package fun.qu_an.minecraft.asyncparticles.client.coremod.forge;
 
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.config.MixinConfigHelper;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -31,16 +33,25 @@ public class AsyncParticlesMixinPluginForge implements IMixinConfigPlugin {
 		}
 		String mixinPackageName = mixinClassName.substring(PACKAGE_LENGTH);
 		String[] split = mixinPackageName.split("\\.");
-		if (split.length == 3) {
-			return true;
-		}
 		return switch (split[0]) {
 			case "forge" -> IS_FORGE;
+			case "conditional" -> switch (split[2]) {
+				case "MixinClientLevel_SafeEntityAccess_On" -> MixinConfigHelper.isSafeEntityAccess();
+				case "MixinClientLevel_SafeEntityAccess_Off" -> !MixinConfigHelper.isSafeEntityAccess();
+				default -> throw new IllegalArgumentException("Unknown forge conditional mixin: " + mixinClassName);
+			};
 			case "compat" -> "forge".equals(split[1]) && switch (split[2]) {
+				case "particlestorm" -> FORGE_PARTICLE_STORM_LOADED && ParticleStormEarlyCompat.AVAILABLE
+					&& switch (split[3]) {
+						case "v1_4_x" -> !FORGE_PARTICLE_STORM_LATER_THAN_1_5_0;
+						case "v1_5_0" -> FORGE_PARTICLE_STORM_LATER_THAN_1_5_0 && !FORGE_PARTICLE_STORM_LATER_THAN_1_5_4;
+						case "MixinMolangParticleEngine" -> !FORGE_PARTICLE_STORM_LATER_THAN_1_5_4;
+						case "MixinMolangParticleManager" -> FORGE_PARTICLE_STORM_LATER_THAN_1_5_4;
+						default -> true;
+					};
 				case "create" -> FORGE_CREATE_LOADED;
 				case "flerovium" -> FORGE_FLEROVIUM_LOADED;
 				case "embeddium" -> FORGE_EMBEDDIUM_LOADED;
-				case "epicfight" -> FORGE_EPICFIGHT_LOADED;
 				case "epicacg" -> FORGE_EPICACG_LOADED;
 				case "gateways" -> FORGE_GATEWAYS_LOADED;
 				case "subtle_effects" -> FORGE_SUBTLE_EFFECTS_LOADED;

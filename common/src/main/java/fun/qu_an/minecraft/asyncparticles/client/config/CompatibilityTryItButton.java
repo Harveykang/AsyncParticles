@@ -129,9 +129,9 @@ public class CompatibilityTryItButton extends Button {
 	}
 
 	private static boolean isMatch(MixinConfigObj o, MixinConfigObj mixinConfigObj) {
-		return o.safeClassInstanceMultiMap == mixinConfigObj.safeClassInstanceMultiMap
+		return o.safeEntityAccess == mixinConfigObj.safeEntityAccess
 			&& o.safeBlockEntityMap == mixinConfigObj.safeBlockEntityMap
-			&& o.safeLegacyRandomSource == mixinConfigObj.safeLegacyRandomSource;
+			&& o.safeLegacyRandom == mixinConfigObj.safeLegacyRandom;
 	}
 
 	private static boolean isMatch(ConfigObj o, ConfigObj configObj) {
@@ -140,6 +140,9 @@ public class CompatibilityTryItButton extends Button {
 			&& isMatch(o.rendering, configObj.rendering)
 			&& isMatch(o.valkyrienSkies, configObj.valkyrienSkies)
 			&& isMatch(o.create, configObj.create)
+			&& isMatch(o.polytone, configObj.polytone)
+			&& isMatch(o.particleStorm, configObj.particleStorm)
+			&& isMatch(o.opalLight, configObj.opalLight)
 			&& isMatch(o.mobile, configObj.mobile);
 	}
 
@@ -169,6 +172,7 @@ public class CompatibilityTryItButton extends Button {
 	private static boolean isMatch(ConfigObj.Rendering o, ConfigObj.Rendering rendering) {
 		return o.gpuAcceleration == rendering.gpuAcceleration
 			&& o.appendNewParticlesToRenderer == rendering.appendNewParticlesToRenderer
+			&& o.shrinkGpuParticleBuffers == rendering.shrinkGpuParticleBuffers
 			&& o.computeExecutionStage == rendering.computeExecutionStage
 			&& o.tickRendererOnMainThread == rendering.tickRendererOnMainThread
 			&& o.cullWeathers == rendering.cullWeathers
@@ -180,6 +184,18 @@ public class CompatibilityTryItButton extends Button {
 	}
 
 	private static boolean isMatch(ConfigObj.Create o, ConfigObj.Create create) {
+		return true;
+	}
+
+	private static boolean isMatch(ConfigObj.Polytone o, ConfigObj.Polytone polytone) {
+		return true;
+	}
+
+	private static boolean isMatch(ConfigObj.ParticleStorm o, ConfigObj.ParticleStorm particleStorm) {
+		return true;
+	}
+
+	private static boolean isMatch(ConfigObj.OpalLight o, ConfigObj.OpalLight opalLight) {
 		return true;
 	}
 
@@ -196,6 +212,16 @@ public class CompatibilityTryItButton extends Button {
 		config.valkyrienSkies.rainEffect = modified.valkyrienSkies.rainEffect;
 		config.create.rainEffect = modified.create.rainEffect;
 		config.create.tickRainBlockingRange = modified.create.tickRainBlockingRange;
+		mixinConfig.setImmersivePortalsMixinEnabled(mixinModified.isImmersivePortalsMixinEnabled());
+		config.polytone.asyncTick = modified.polytone.asyncTick;
+		config.polytone.gpuOnlyAsyncTick = modified.polytone.gpuOnlyAsyncTick;
+		config.polytone.gpuRendering = modified.polytone.gpuRendering;
+		config.particleStorm.gpuRendering = modified.particleStorm.gpuRendering;
+		config.opalLight.gpuRenderingCompatibility = modified.opalLight.gpuRenderingCompatibility;
+		config.opalLight.destructionColorPrediction = modified.opalLight.destructionColorPrediction;
+		mixinConfig.setPolytoneMixinEnabled(mixinModified.isPolytoneMixinEnabled());
+		mixinConfig.setParticleStormMixinEnabled(mixinModified.isParticleStormMixinEnabled());
+		mixinConfig.setOpalLightMixinEnabled(mixinModified.isOpalLightMixinEnabled());
 		mixinConfig.setContraptionNoParticleCollision(mixinModified.getContraptionNoParticleCollision());
 		mixinConfig.setNoCulling(mixinModified.getNoCulling());
 		mixinConfig.setLockProvider(mixinModified.getLockProvider());
@@ -244,8 +270,9 @@ public class CompatibilityTryItButton extends Button {
 			Pair<ConfigObj, MixinConfigObj> getConfig(ConfigObj modified, MixinConfigObj mixinModified) {
 				ConfigObj config = AsyncParticlesConfig.getDefaultConfigExceptCollections();
 				MixinConfigObj mixinConfig = AsyncParticlesMixinConfig.getDefaultConfigExceptCollections();
-				mixinConfig.setSafeClassInstanceMultiMap(true);
+				mixinConfig.setSafeEntityAccess(true);
 				mixinConfig.setSafeBlockEntityMap(true);
+				mixinConfig.setSafeLegacyRandom(true);
 				preserve(modified, mixinModified, config, mixinConfig);
 				return Pair.of(config, mixinConfig);
 			}
@@ -259,8 +286,9 @@ public class CompatibilityTryItButton extends Button {
 				config.tick.animationTickMode = false;
 				config.tick.deferredTextureTick = false;
 				config.tick.tickWeatherAsync = false;
-				mixinConfig.setSafeClassInstanceMultiMap(true);
+				mixinConfig.setSafeEntityAccess(true);
 				mixinConfig.setSafeBlockEntityMap(true);
+				mixinConfig.setSafeLegacyRandom(true);
 				preserve(modified, mixinModified, config, mixinConfig);
 				return Pair.of(config, mixinConfig);
 			}
