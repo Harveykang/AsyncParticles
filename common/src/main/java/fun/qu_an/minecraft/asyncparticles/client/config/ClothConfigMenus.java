@@ -668,15 +668,11 @@ class ClothConfigMenus {
 			.setDefaultValue(defaultMixinConfig.isSafeEntityAccess())
 			.setSaveConsumer(displayMixinConfig::setSafeEntityAccess)
 			.setTooltipSupplier(() -> {
-				if ((IRONS_SPELLBOOKS_LOADED &&
-					IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
-					MAKE_BUBBLES_POP_LOADED ||
-					COSYCRITTERS_LOADED ||
-					IMMERSIVE_PORTALS_LOADED ||
-					SUBTLE_EFFECTS_LOADED) {
+				if (AsyncParticlesMixinConfig.REQUIRE_SAFE_ENTITY_ACCESS) {
 					return limitedTooltip(
 						Component.translatable("config.asyncparticles.mixin.safeEntityAccess.tooltip"),
-						IRONS_SPELLBOOKS_LOADED ? "Irons Spellbooks" : null,
+						IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0 ? "Irons Spellbooks" : null,
+						ANCIENT_REMNANTS_LOADED ? "Ancient Remnants" : null,
 						MAKE_BUBBLES_POP_LOADED ? "Make Bubbles Pop" : null,
 						COSYCRITTERS_LOADED ? "CosyCritters" : null,
 						IMMERSIVE_PORTALS_LOADED ? "Immersive Portals" : null,
@@ -691,12 +687,7 @@ class ClothConfigMenus {
 				}
 			})
 			.requireRestart()
-			.setRequirement(() -> (!IRONS_SPELLBOOKS_LOADED ||
-				!IRONS_SPELLBOOKS_LESS_THAN_3_13_0) &&
-				!MAKE_BUBBLES_POP_LOADED &&
-				!COSYCRITTERS_LOADED &&
-				!IMMERSIVE_PORTALS_LOADED &&
-				!SUBTLE_EFFECTS_LOADED)
+			.setRequirement(() -> !AsyncParticlesMixinConfig.REQUIRE_SAFE_ENTITY_ACCESS)
 			.build(), originalMixinConfig.isSafeEntityAccess()));
 		mixinCategory.addEntry(modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mixin.safeBlockEntityMap"),

@@ -1,14 +1,20 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.LightCachedParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.RandomSupport;
+import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(Particle.class)
 public abstract class MixinParticle implements ParticleAddon, GpuParticleAddon, LightCachedParticleAddon {
@@ -42,6 +48,12 @@ public abstract class MixinParticle implements ParticleAddon, GpuParticleAddon, 
 
 	@Shadow
 	protected double zd;
+
+	@WrapOperation(method = "<init>*", order = 9000, require = 0, at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/util/RandomSource;create()Lnet/minecraft/util/RandomSource;"))
+	private static RandomSource onCreateRandomSource(Operation<RandomSource> original) {
+		return new SingleThreadedRandomSource(RandomSupport.generateUniqueSeed());
+	}
 
 	@Override
 	public void asyncparticles$setTicked() {

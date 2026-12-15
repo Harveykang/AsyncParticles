@@ -1,8 +1,10 @@
 package fun.qu_an.minecraft.asyncparticles.client.config;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormDiagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -76,7 +78,7 @@ public class ConfigHelper {
 			.stream()
 			.map(className -> {
 				try {
-					return Class.forName(className);
+					return Class.forName(className, false, ConfigHelper.class.getClassLoader());
 				} catch (ClassNotFoundException e) {
 					return null;
 				}

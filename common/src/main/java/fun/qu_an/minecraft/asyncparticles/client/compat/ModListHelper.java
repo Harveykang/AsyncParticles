@@ -130,6 +130,8 @@ public class ModListHelper {
 		|| isModLoaded("immersive_portals_core")|| isModLoaded("imm_ptl");
 	/* CosyCritters */
 	public static final boolean COSYCRITTERS_LOADED = isModLoaded("cosycritters");
+	/* Ancient Remnants */
+	public static final boolean ANCIENT_REMNANTS_LOADED = isModLoaded("ancient_remnants");
 	/* Reign of Nether */
 	public static final boolean REIGNOFNETHER_LOADED = isModLoaded("reignofnether");
 	/* Particle Core */

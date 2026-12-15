@@ -361,6 +361,7 @@ public class AsyncParticlesConfig {
 				syncParticleClasses.add("org.mesdag.particlestorm.particle.MolangParticleInstance");
 				syncParticleClasses.add("com.goby56.wakes.particle.custom.SplashPlaneParticle");
 				syncParticleClasses.add("com.leclowndu93150.wakes.particle.custom.SplashPlaneParticle");
+				syncParticleClasses.add("com.endertech.minecraft.mods.adchimneys.particles.ModernSmokeParticle$Instance");
 			}
 
 			private void flat() {

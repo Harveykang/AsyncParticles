@@ -28,7 +28,7 @@ import java.util.Iterator;
  */
 public class ContraptionRainBlocking {
 	public static ContraptionHeightMap getAttachedContractionHeightMap(ClientLevel level) {
-		return ((ContraptionHeightMapProvider) level).asyncparticles$getHeightMap();
+		return ((ContraptionProvider) level).asyncparticles$getHeightMap();
 	}
 
 	/**
@@ -71,7 +71,7 @@ public class ContraptionRainBlocking {
 	                                    int centerX,
 	                                    int centerZ,
 	                                    int range) {
-		ContraptionHeightMapProvider mapProvider = (ContraptionHeightMapProvider) level;
+		ContraptionProvider mapProvider = (ContraptionProvider) level;
 		ContraptionHeightMap heightMap = mapProvider.asyncparticles$getHeightMap();
 		heightMap.beginUpdate(centerX, centerZ, range);
 		try {

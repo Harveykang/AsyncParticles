@@ -31,6 +31,12 @@ public class CreateUtilImpl {
 	}
 
 	public static Collection<WeakReference<Entity>> contraptions(Level level) {
+		if (level instanceof ContraptionProvider provider) {
+			Collection<WeakReference<Entity>> contraptions = provider.asyncparticles$getContraptions();
+			if (contraptions != null) {
+				return contraptions;
+			}
+		}
 		return CreateUtil.loadedContraptions(level).values();
 	}
 

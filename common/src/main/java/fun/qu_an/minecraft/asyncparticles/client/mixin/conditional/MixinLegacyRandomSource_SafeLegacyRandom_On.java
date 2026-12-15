@@ -1,5 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
@@ -10,7 +12,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -58,23 +59,25 @@ public class MixinLegacyRandomSource_SafeLegacyRandom_On {
 		}
 	}
 
-	@Inject(method = "next", at = @At("HEAD"), cancellable = true, order = 500)
-	private void nextOnWorker(int bits, CallbackInfoReturnable<Integer> cir) {
+	@WrapMethod(method = "next", order = 500)
+	private int nextOnWorker(int bits, Operation<Integer> original) {
 		if (ThreadUtil.isOnParticleThread()) {
 			SingleThreadedRandomSource random = asyncparticles$getWorkerRandom();
 			if (random != null) {
-				cir.setReturnValue(random.next(bits));
+				return random.next(bits);
 			}
 		}
+		return original.call(bits);
 	}
 
-	@Inject(method = "nextGaussian", at = @At("HEAD"), cancellable = true, order = 500)
-	private void nextGaussianOnWorker(CallbackInfoReturnable<Double> cir) {
+	@WrapMethod(method = "nextGaussian", order = 500)
+	private double nextGaussianOnWorker(Operation<Double> original) {
 		if (ThreadUtil.isOnParticleThread()) {
 			SingleThreadedRandomSource random = asyncparticles$getWorkerRandom();
 			if (random != null) {
-				cir.setReturnValue(random.nextGaussian());
+				return random.nextGaussian();
 			}
 		}
+		return original.call();
 	}
 }

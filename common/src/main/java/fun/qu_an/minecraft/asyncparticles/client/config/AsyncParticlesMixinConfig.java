@@ -17,6 +17,9 @@ import static fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper.*;
 public class AsyncParticlesMixinConfig {
 	public static final Path MIXIN_CONFIG_FILE = Path.of("config", AsyncParticlesClient.MOD_ID, AsyncParticlesClient.MOD_ID + "-mixin.properties");
 	public static final int VERSION = 4;
+	static final boolean REQUIRE_SAFE_ENTITY_ACCESS = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
+		MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED ||
+		IMMERSIVE_PORTALS_LOADED || ANCIENT_REMNANTS_LOADED;
 	static String COMMENTS = """
 		safeLegacyRandom: Boolean. Isolate LegacyRandomSource state on particle workers.
 		safeBlockEntityMap: Boolean. Make 'LevelChunk#blockEntities' thread-safe.
@@ -133,8 +136,7 @@ public class AsyncParticlesMixinConfig {
 		}
 
 		int version = 0;
-		boolean safeEntityAccess = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
-			MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED || IMMERSIVE_PORTALS_LOADED || POLYTONE_LOADED;
+		boolean safeEntityAccess = REQUIRE_SAFE_ENTITY_ACCESS || POLYTONE_LOADED;
 		boolean safeBlockEntityMap = false;
 		boolean safeLegacyRandom = false;
 		boolean immersivePortals$MixinEnabled = true;
@@ -215,8 +217,7 @@ public class AsyncParticlesMixinConfig {
 			} catch (NumberFormatException ignored) {
 			}
 			MixinConfigObj defaultConfig = new MixinConfigObj();
-			safeEntityAccess = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0) ||
-				MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED || IMMERSIVE_PORTALS_LOADED ||
+			safeEntityAccess = REQUIRE_SAFE_ENTITY_ACCESS ||
 				getBoolean(properties, "safeEntityAccess", defaultConfig.safeEntityAccess);
 			safeBlockEntityMap = getBoolean(properties, "safeBlockEntityMap", defaultConfig.safeBlockEntityMap);
 			safeLegacyRandom = getBoolean(properties, "safeLegacyRandom", defaultConfig.safeLegacyRandom);
