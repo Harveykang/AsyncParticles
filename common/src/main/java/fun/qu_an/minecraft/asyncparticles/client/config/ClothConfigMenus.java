@@ -255,7 +255,12 @@ class ClothConfigMenus {
 				.setDefaultValue(defaultConfig.rendering.gpuAcceleration)
 				.setTooltipSupplier(() -> {
 					if (Backends.supportsGpuAcceleration()) {
-						return Optional.of(new MutableComponent[]{Component.translatable("config.asyncparticles.rendering.gpuAcceleration.tooltip")});
+						MutableComponent component = Component.translatable("config.asyncparticles.rendering.gpuAcceleration.tooltip");
+						if (Diagnostic.isTemporaryDisableGpuParticles()) {
+							return Optional.of(new MutableComponent[]{component.withStyle(ChatFormatting.STRIKETHROUGH),
+								Component.literal(Diagnostic.getReasonsForDisablingGpuParticles()).withStyle(ChatFormatting.YELLOW)});
+						}
+						return Optional.of(new MutableComponent[]{component});
 					} else {
 						return Optional.of(new MutableComponent[]{
 							Component.translatable("config.asyncparticles.rendering.gpuAcceleration.tooltip")
