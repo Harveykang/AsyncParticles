@@ -111,6 +111,22 @@ import dev.architectury.at.io.AccessTransformFormats
 import dev.architectury.loom.accesstransformer.Aw2At
 import dev.architectury.loom.util.LfWriter
 
+def generateAccessTransformer = tasks.register('generateAccessTransformer') {
+    def accessWidener = loom.accessWidenerPath
+    def accessTransformer = layout.buildDirectory.file('generated/resources/main/META-INF/accesstransformer.cfg')
+    inputs.file(accessWidener).withPathSensitivity(PathSensitivity.NONE)
+    outputs.file(accessTransformer)
+
+    doLast {
+        def at = accessWidener.get().asFile.withReader('UTF-8') { reader ->
+            Aw2At.toAccessTransformSet(reader)
+        }
+        new LfWriter(accessTransformer.get().asFile.newWriter('UTF-8')).withCloseable { writer ->
+            AccessTransformFormats.FML.write(writer, at)
+        }
+    }
+}
+
 processResources {
     inputs.property 'version', project.version
 
@@ -127,24 +143,9 @@ processResources {
         }
     }
 
-    // Generate NeoForge access transformer from common access widener
-    doFirst {
-        def awFile = loom.accessWidenerPath.get().asFile
-        def at
-        awFile.withReader('UTF-8') { reader ->
-            at = Aw2At.toAccessTransformSet(reader)
-        }
-        def atDir = layout.buildDirectory.dir('generated/resources/main/META-INF/').get().asFile
-        atDir.mkdirs()
-        def atFile = new File(atDir, 'accesstransformer.cfg')
-        if (!atFile.exists()) {
-            atFile.createNewFile()
-        }
-        new LfWriter(atFile.newWriter('UTF-8')).withCloseable { writer ->
-            AccessTransformFormats.FML.write(writer, at)
-        }
+    from(generateAccessTransformer) {
+        into 'META-INF'
     }
-    from { layout.buildDirectory.dir('generated/resources/main').get().asFile }
 }
 
 jar {
