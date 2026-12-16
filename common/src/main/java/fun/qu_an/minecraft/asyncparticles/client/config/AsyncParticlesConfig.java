@@ -187,9 +187,19 @@ public class AsyncParticlesConfig {
 			return;
 		}
 		configObj = upgrade(configObj.version, configObj);
+		ConfigObj.Tick defaults = new ConfigObj.Tick();
+		configObj.tick.syncParticleClasses = mergeDefaults(defaults.syncParticleClasses, configObj.tick.syncParticleClasses);
+		configObj.tick.syncAnimationClasses = mergeDefaults(defaults.syncAnimationClasses, configObj.tick.syncAnimationClasses);
 
 		configObj.flat();
 		save(configObj);
+	}
+
+	private static Set<String> mergeDefaults(Set<String> defaults, Set<String> configured) {
+		if (configured != null) {
+			defaults.addAll(configured);
+		}
+		return defaults;
 	}
 
 	@Contract

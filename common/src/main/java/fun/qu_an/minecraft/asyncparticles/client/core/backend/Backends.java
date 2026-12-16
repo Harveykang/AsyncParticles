@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.util.MemStackUtil;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleTransformFeedbackShader;
 import net.vulkanmod.vulkan.Vulkan;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11C;
@@ -121,6 +122,9 @@ public class Backends {
 	}
 
 	public static void init() {
+		if (isGl()) {
+			ParticleTransformFeedbackShader.init();
+		}
 	}
 
 	public static boolean supportsGpuAcceleration() {

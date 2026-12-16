@@ -55,6 +55,10 @@ out ivec2 UV2_3;
 
 // geom shader may be slower but more testing needed
 void main() {
+#ifdef ASYNCPARTICLES_GL_ON_ES
+    // SFPEW requires a position even with rasterizer discard enabled.
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+#endif
     vec3 pos = mix(oPosition, Position, PartialTick) + PartialCameraPos;
     float nroll = -mix(Rolls.x, Rolls.y, PartialTick);
     float size = mix(Sizes.x, Sizes.y, PartialTick);

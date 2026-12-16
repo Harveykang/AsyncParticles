@@ -3,6 +3,8 @@ package fun.qu_an.minecraft.asyncparticles.client.core;
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
 import fun.qu_an.minecraft.asyncparticles.client.config.AsyncParticlesConfig;
 import fun.qu_an.minecraft.asyncparticles.client.config.ParticleAsyncMode;
+import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleTransformFeedbackShader;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.LevelBundle;
 import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
@@ -32,6 +34,21 @@ public class Diagnostic {
 	private static boolean temporaryMark_disableAnimationTick = false;
 	private static boolean temporaryMark_disableAsyncRainTick = false;
 	private static boolean temporaryMark_disableAsyncParticleTick = false;
+	private static boolean temporaryMark_DisableGpuParticles;
+	private static String reasonOfDisableGpuParticles;
+
+	public static boolean isTemporaryDisableGpuParticles() {
+		return temporaryMark_DisableGpuParticles;
+	}
+
+	public static String getReasonsForDisablingGpuParticles() {
+		return reasonOfDisableGpuParticles == null ? "" : reasonOfDisableGpuParticles;
+	}
+
+	public static void onLinkFailure(Throwable e) {
+		temporaryMark_DisableGpuParticles = true;
+		reasonOfDisableGpuParticles = "Link failure: " + e.getClass().getSimpleName() + ": " + e.getMessage();
+	}
 
 	private static void sendChat(Supplier<MutableComponent> component) {
 		Minecraft.getInstance().execute(() -> Minecraft.getInstance().gui.getChat()
@@ -218,6 +235,10 @@ public class Diagnostic {
 	}
 
 	public static void reset() {
+		temporaryMark_DisableGpuParticles = Backends.isGl() && ParticleTransformFeedbackShader.INSTANCE == null;
+		if (!temporaryMark_DisableGpuParticles) {
+			reasonOfDisableGpuParticles = null;
+		}
 		illegalEntityStorageAccess = false;
 		illegalBlockEntityStorageAccess = false;
 		firstFailedParticleTick = null;
