@@ -67,7 +67,8 @@ void main() {
     float nroll = -mix(Rolls.x, Rolls.y, PartialTick);
     float size = mix(Sizes.x, Sizes.y, PartialTick);
 #ifdef IMM_PTL_CLIPPING
-    if (dot(ImmPtl_PortalPlane.xyz, BoundingBoxCenter) + ImmPtl_PortalPlane.w <= 0.0) {
+    vec3 center = BoundingBoxCenter + (oPosition - Position) * (1.0 - PartialTick);
+    if (dot(ImmPtl_PortalPlane.xyz, center) + ImmPtl_PortalPlane.w <= 0.0) {
         size = 0.0;
     }
 #endif

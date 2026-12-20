@@ -95,6 +95,7 @@ void main() {
     if (PORTAL_CLIPPING) {
         vec3 boxCenter = readVec3(srcBase + 25u);
         vec3 normal = vec3(pc.rotationAndPlane[4], pc.rotationAndPlane[5], pc.rotationAndPlane[6]);
+        boxCenter += (OldPosition - Position) * (1.0 - PartialTick);
         if (dot(normal, boxCenter) + pc.rotationAndPlane[7] <= 0.0) {
             for (uint i = 0u; i < 4u; ++i) {
                 writeVertex(dstBase + 7u * i, center, vec2(0.0), color, light);

@@ -3,9 +3,9 @@ package fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm;
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 
 public interface ParticleStormParticle extends GpuParticleAddon {
-	long asyncparticles$getGpuGeneration();
+	int asyncparticles$getGpuGeneration();
 
-	void asyncparticles$setGpuGeneration(long generation);
+	void asyncparticles$setGpuGeneration(int generation);
 
 	float[] asyncparticles$getBillboardSize();
 

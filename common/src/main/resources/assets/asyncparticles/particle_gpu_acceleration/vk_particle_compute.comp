@@ -113,6 +113,7 @@ void main() {
                            intBitsToFloat(src_data[srcBase + 18u]),
                            intBitsToFloat(src_data[srcBase + 19u]));
         vec4 plane = uintBitsToFloat(uvec4(pc.batch[1], pc.batch[2], pc.batch[3], pc.batch[4]));
+        center += (oPos - pos) * (1.0 - pc.uPartialTick);
         if (dot(plane.xyz, center) + plane.w <= 0.0) {
             size = 0.0;
         }

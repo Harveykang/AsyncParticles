@@ -16,14 +16,14 @@ public abstract class MixinWeatherParticle extends TextureSheetParticle {
 	}
 
 	@Redirect(method = "<init>", at = @At(value = "FIELD", remap = false,
-		target = "Lpigcart/particlerain/ParticleSpawner;particleCount:I", opcode = Opcodes.GETSTATIC))
-	private int modifyParticleCount() {
-		return ParticleRainCompat.particleCount.getAndIncrement();
+		target = "Lpigcart/particlerain/ParticleSpawner;particleCount:I", opcode = Opcodes.PUTSTATIC))
+	private void incrementParticleCount(int value) {
+		ParticleRainCompat.PARTICLE_COUNT.getAndAdd(1);
 	}
 
 	@Redirect(method = "remove", at = @At(value = "FIELD", remap = false,
 		target = "Lpigcart/particlerain/ParticleSpawner;particleCount:I", opcode = Opcodes.PUTSTATIC))
-	private void modifyParticleCount(int value) {
-		ParticleRainCompat.particleCount.getAndDecrement();
+	private void decrementParticleCount(int value) {
+		ParticleRainCompat.PARTICLE_COUNT.getAndAdd(-1);
 	}
 }

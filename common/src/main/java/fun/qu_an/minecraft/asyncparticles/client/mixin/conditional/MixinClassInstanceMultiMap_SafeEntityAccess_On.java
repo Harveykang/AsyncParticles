@@ -41,16 +41,12 @@ public class MixinClassInstanceMultiMap_SafeEntityAccess_On {
 
 	@Inject(method = "<init>", at = @At("RETURN"))
 	private void newHashMap(Class<?> baseClass, CallbackInfo ci) {
-		if (!ThreadUtil.isOnMainThread()) {
+		if (!ThreadUtil.isOnMainThread() || byClass instanceof ConcurrentMap<?, ?>) {
 			return;
 		}
-		if (!ModListHelper.ASYNC_LOADED || !(allInstances instanceof CopyOnWriteArrayList<?>)) {
-			AsyncReadArrayList<?> instances = new AsyncReadArrayList<>(allInstances, true, ThreadUtil::isOnMainThread);
-			allInstances = instances;
-			if (!(byClass instanceof ConcurrentMap<?, ?>)) {
-				byClass = new SingleWriterClassCache(byClass, baseClass, instances);
-			}
-		}
+		AsyncReadArrayList<?> instances = new AsyncReadArrayList<>(allInstances, true, ThreadUtil::isOnMainThread);
+		allInstances = instances;
+		byClass = new SingleWriterClassCache(byClass, baseClass, instances);
 	}
 
 	@Definition(id = "baseClass", field = "Lnet/minecraft/util/ClassInstanceMultiMap;baseClass:Ljava/lang/Class;")

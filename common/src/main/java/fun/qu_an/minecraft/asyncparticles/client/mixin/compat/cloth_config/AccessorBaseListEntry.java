@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 @Mixin(BaseListEntry.class)
-public interface BaseListEntryAccessor {
+public interface AccessorBaseListEntry {
 	@Accessor(value = "defaultValue", remap = false)
 	<T> Supplier<List<T>> asyncparticles$getDefaultValue();
 

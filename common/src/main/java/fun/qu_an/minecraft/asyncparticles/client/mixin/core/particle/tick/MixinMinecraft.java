@@ -53,7 +53,8 @@ public class MixinMinecraft {
 			// Adds after vanilla tick belong to the next tick.
 			((ParticleEngineAddon) instance).asyncparticles$switchToDeferredQueue();
 		} else {
-			instance.tick();
+			// Enter the particle phase so GPU processing stays enabled during synchronous ticks.
+			AsyncTickBehavior.getInstance().tickParticleEngine(instance);
 		}
 	}
 }

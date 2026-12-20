@@ -106,7 +106,7 @@ dependencies {
     /* ===End Performance=== */
 
     /* Particle Rain */
-    modLocalRuntime("maven.modrinth:particle-rain:v4.0.1+$minecraft_version-neoforge")
+    modLocalRuntime("maven.modrinth:particle-rain:v4.0.5+$minecraft_version-neoforge")
 
     /* Effectual */
 //    if (rootProject.use_connector_mod == "true") {

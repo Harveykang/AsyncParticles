@@ -1,13 +1,15 @@
 package fun.qu_an.minecraft.asyncparticles.client.util.concurrent;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.sun.jna.Platform;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickerThread;
 import net.minecraft.client.Minecraft;
 
 import java.util.function.BooleanSupplier;
 
 public class ThreadUtil {
-	public static final boolean X86 = com.sun.jna.Platform.isIntel();
+	public static final boolean X86 = Platform.isIntel();
+	public static final boolean AARCH64 = Platform.isARM() && Platform.is64Bit();
 
 	public static void assertNotParticleThread() {
 		if (isOnParticleThread()) {

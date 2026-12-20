@@ -3,6 +3,7 @@ package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration
 import com.mojang.blaze3d.platform.GlConst;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backend;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
@@ -28,6 +29,10 @@ public class ParticleTransformFeedbackShader {
 		programId = ShaderCompiler.createShaderProgram(
 			GlConst.GL_VERTEX_SHADER,
 			"/assets/asyncparticles/particle_gpu_acceleration/gl_particle_transformfeedback.vert",
+			new String[]{
+				Backends.backend == Backend.OPENGL_ON_ES ? "#define ASYNCPARTICLES_GL_ON_ES" : null,
+				ImmPtlEarlyCompat.AVAILABLE ? "#define IMM_PTL_CLIPPING 1" : null
+			},
 			programId -> {
 				// same as GpuParticlePipelines.RAW_PARTICLE
 				GL20C.glBindAttribLocation(programId, 0, "oPosition");

@@ -70,8 +70,8 @@ public class TickParticleRecursiveAction<T extends Particle> extends RecursiveAc
 						return;
 					}
 					((ParticleAddon) particle).asyncparticles$setTicked();
+					((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
 				}
-				((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
 			});
 		}
 	}

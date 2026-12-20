@@ -39,6 +39,7 @@ public record ImmPtlComputeReuseCondition(
 		return new ImmPtlComputeReuseCondition(
 			level,
 			camera.getPosition(),
+			// Must copy the camera vectors.
 			new Vector3f(leftVector),
 			new Vector3f(upVector),
 			partialTicks, currentClippingPlane());

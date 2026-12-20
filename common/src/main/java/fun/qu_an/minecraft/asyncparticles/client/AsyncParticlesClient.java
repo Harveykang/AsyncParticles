@@ -1,7 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client;
 
-import fun.qu_an.minecraft.asyncparticles.client.compat.particlerain.ParticleRainCompat;
-
 import static fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper.*;
 
 public class AsyncParticlesClient {
@@ -11,9 +9,6 @@ public class AsyncParticlesClient {
 	public static void init() {
 		if (!IS_CLIENT) {
 			return;
-		}
-		if (PARTICLERAIN_LOADED) {
-			ParticleRainCompat.init();
 		}
 	}
 }

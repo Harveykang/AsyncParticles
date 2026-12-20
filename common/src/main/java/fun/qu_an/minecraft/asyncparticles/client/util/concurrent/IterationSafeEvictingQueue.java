@@ -240,7 +240,7 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 	class QueueIterator implements Iterator<E> {
 		protected final Object[] a = queue;
 		protected int lastReturnedIndex;
-		protected final int head = Math.min(a.length - 1, IterationSafeEvictingQueue.this.head);
+		protected int head = Math.min(a.length - 1, IterationSafeEvictingQueue.this.head);
 		protected int tail = Math.min(a.length, IterationSafeEvictingQueue.this.size) + head;
 		protected int cursor = head;
 		protected Object curr;
@@ -282,13 +282,18 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 			if (curr == null) {
 				throw new IllegalStateException();
 			}
-			if (a != queue || head != IterationSafeEvictingQueue.this.head || tail - head != size
-				|| a[lastReturnedIndex & (a.length - 1)] != curr) {
+			int mask = a.length - 1;
+			int index = lastReturnedIndex & mask;
+			if (a != queue || (head & mask) != IterationSafeEvictingQueue.this.head || tail - head != size
+				|| a[index] != curr) {
 				throw new ConcurrentModificationException();
 			}
-			IterationSafeEvictingQueue.this.removeIndex(a, lastReturnedIndex, tail);
-			tail--;
-			cursor--;
+			if (removeIndex(a, index)) {
+				head++;
+			} else {
+				tail--;
+				cursor--;
+			}
 			curr = null;
 		}
 	}
@@ -544,24 +549,34 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 		}
 	}
 
-	private void removeIndex(Object[] q, int toRemove, int tail) {
-		int l = tail - toRemove;
+	private boolean removeIndex(Object[] q, int index) {
 		int mask = q.length - 1;
-		if (l > 0) {
-			if (tail <= q.length) {
-				System.arraycopy(q, toRemove + 1, q, toRemove, l - 1);
-			} else if (toRemove <= mask) {
-				if (toRemove < mask) {
-					System.arraycopy(q, toRemove + 1, q, toRemove, q.length - toRemove - 1);
-				}
-				q[mask] = q[0];
-				System.arraycopy(q, 1, q, 0, tail - q.length - 1);
+		int head = this.head;
+		int front = (index - head) & mask;
+		int back = size - front - 1;
+		if (front < back) {
+			if (index >= head) {
+				System.arraycopy(q, head, q, head + 1, front);
 			} else {
-				System.arraycopy(q, (toRemove + 1) & mask, q, toRemove & mask, l - 1);
+				System.arraycopy(q, 0, q, 1, index);
+				q[0] = q[mask];
+				System.arraycopy(q, head, q, head + 1, mask - head);
 			}
+			q[head] = null;
+			this.head = (head + 1) & mask;
+		} else {
+			int last = (index + back) & mask;
+			if (index <= last) {
+				System.arraycopy(q, index + 1, q, index, back);
+			} else {
+				System.arraycopy(q, index + 1, q, index, mask - index);
+				q[mask] = q[0];
+				System.arraycopy(q, 1, q, 0, last);
+			}
+			q[last] = null;
 		}
-		q[tail - 1 & mask] = null;
 		size--;
+		return front < back;
 	}
 
 	@Override
@@ -639,8 +654,7 @@ public class IterationSafeEvictingQueue<E> implements Queue<E> {
 			if (!o.equals(q[index])) {
 				continue;
 			}
-			// shift to left
-			removeIndex(q, i, to);
+			removeIndex(q, index);
 			return true;
 		}
 		return false;

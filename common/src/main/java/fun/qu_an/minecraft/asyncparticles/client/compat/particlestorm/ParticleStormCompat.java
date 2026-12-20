@@ -38,9 +38,10 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 public class ParticleStormCompat {
+	private static final int MIN_CAPACITY = 256;
 	private static IParticleRenderer renderer;
 	private static int capacity;
-	private static long generation;
+	private static int generation;
 	private static ClientLevel sourceLevel;
 	private static Layer renderingLayer;
 	static String lastGpuComputeShader = "none";
@@ -96,30 +97,39 @@ public class ParticleStormCompat {
 			GPU_LAYERS.put(renderType, layer);
 			required += gpuParticles.size();
 		}
-		if (required == 0) {
-			sourceLevel = null;
-			return;
-		}
-		int nextCapacity = Math.max(capacity, ParticleBufferCapacity.roundUp(Math.max(256, required)));
-		if (renderer == null) {
-			ParticleStormPipeline strategy = new ParticleStormPipeline();
-			renderer = Backends.isVk()
-				? new VkCompParticleRenderer<>(nextCapacity, strategy)
-				: new GlTfParticleRenderer<>(nextCapacity, strategy);
-		} else if (nextCapacity != capacity) {
-			renderer.resize(nextCapacity, false);
-		}
-		capacity = nextCapacity;
 		try {
+			resizeBuffers(required);
+			if (required == 0) {
+				sourceLevel = null;
+				return;
+			}
 			renderer.prepareBuffer();
 			renderer.tick(camera.getPosition(), snapshot);
 			renderer.flushBufferAndSwap(camera.getPosition());
 		} catch (MappingFailure e) {
 			IParticleRenderer failed = renderer;
 			renderer = null;
+			capacity = 0;
 			release();
 			Diagnostic.onGpuMappingFailure(e, failed);
 		}
+	}
+
+	private static void resizeBuffers(int required) {
+		int nextCapacity = ParticleBufferCapacity.next(capacity, required, MIN_CAPACITY);
+		if (nextCapacity == capacity) {
+			return;
+		}
+		if (renderer == null) {
+			nextCapacity = Math.max(MIN_CAPACITY, nextCapacity);
+			ParticleStormPipeline pipeline = new ParticleStormPipeline();
+			renderer = Backends.isVk()
+				? new VkCompParticleRenderer<>(nextCapacity, pipeline)
+				: new GlTfParticleRenderer<>(nextCapacity, pipeline);
+		} else {
+			renderer.resize(nextCapacity, false);
+		}
+		capacity = nextCapacity;
 	}
 
 	private static boolean supportedParticle(IMolangParticleInstance particle) {
@@ -274,15 +284,16 @@ public class ParticleStormCompat {
 		sourceLevel = null;
 		renderingLayer = null;
 		lastGpuComputeShader = "none";
+		resizeBuffers(0);
 		GPU_LAYERS.clear();
-		capacity = 0;
 	}
 
 	public static void close() {
-		release();
 		if (renderer != null) {
 			renderer.close();
 			renderer = null;
 		}
+		capacity = 0;
+		release();
 	}
 }

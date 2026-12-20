@@ -1,6 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
-import com.bawnorton.mixinsquared.TargetHandler;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.EntityStorageHelper;
@@ -15,7 +14,6 @@ import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Mixin;
 
 import java.util.Collections;
-import java.util.function.Function;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
@@ -36,17 +34,6 @@ public class MixinEntitySectionStorage_SafeEntityAccess_Off<T extends EntityAcce
 		if (!EntityStorageHelper.isReadBlocked()) {
 			original.call(box, consumer);
 		}
-	}
-
-	@Dynamic
-	@TargetHandler(
-		mixin = "qouteall.imm_ptl.core.mixin.common.mc_util.MixinEntitySectionStorage",
-		name = "ip_traverseSectionInBox"
-	)
-	@WrapMethod(method = "@MixinSquared:Handler", remap = false, require = 0, expect = 0)
-	private <R> R onTraverseSectionInBox(int minX, int maxX, int minY, int maxY, int minZ, int maxZ,
-										 Function<EntitySection<T>, R> visitor, Operation<R> original) {
-		return EntityStorageHelper.isReadBlocked() ? null : original.call(minX, maxX, minY, maxY, minZ, maxZ, visitor);
 	}
 
 	@WrapMethod(method = "getExistingSectionPositionsInChunk")

@@ -323,13 +323,7 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 			for (Map.Entry<IParticleBatchKey, List<TextureSheetParticle>> entry : layerMap.entrySet()) {
 				IParticleBatchKey key = entry.getKey();
 				List<TextureSheetParticle> list = entry.getValue();
-				LayerBatch batch = null;
-				for (LayerBatch b : batches) {
-					if (b.key.equals(key)) {
-						batch = b;
-						break;
-					}
-				}
+				LayerBatch batch = LayerBatch.find(batches, key);
 				int layerAppend = list.size();
 				if (batch == null) {
 					batch = particlePipeline.createBatch(key, camPos);

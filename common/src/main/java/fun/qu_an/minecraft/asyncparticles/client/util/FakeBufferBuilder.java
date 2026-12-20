@@ -4,6 +4,8 @@ import com.mojang.blaze3d.vertex.*;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.ByteBuffer;
+
 public class FakeBufferBuilder extends BufferBuilder {
 	public static final FakeBufferBuilder INSTANCE = new FakeBufferBuilder();
 	private FakeBufferBuilder() {
@@ -19,7 +21,7 @@ public class FakeBufferBuilder extends BufferBuilder {
 
 	@Override
 	public @NotNull MeshData buildOrThrow() {
-		throw new UnsupportedOperationException("Cannot build mesh or throw in FakeBufferBuilder");
+		return FakeMeshData.INSTANCE;
 	}
 
 	@Override
@@ -70,5 +72,29 @@ public class FakeBufferBuilder extends BufferBuilder {
 	@Override
 	public void addVertex(float x, float y, float z, int color, float u, float v, int packedOverlay, int packedLight, float normalX, float normalY, float normalZ) {
 		throw new UnsupportedOperationException("Cannot add vertex in FakeBufferBuilder");
+	}
+
+	private static final class FakeMeshData extends MeshData {
+		private static final ByteBuffer EMPTY = ByteBuffer.allocateDirect(0);
+		private static final FakeMeshData INSTANCE = new FakeMeshData();
+
+		private FakeMeshData() {
+			super(null, new DrawState(DefaultVertexFormat.PARTICLE, 0, 0, VertexFormat.Mode.QUADS, VertexFormat.IndexType.SHORT));
+		}
+
+		@Override
+		public @NotNull ByteBuffer vertexBuffer() {
+			return EMPTY;
+		}
+
+		@Override
+		@Nullable
+		public SortState sortQuads(ByteBufferBuilder buffer, VertexSorting sorting) {
+			return null;
+		}
+
+		@Override
+		public void close() {
+		}
 	}
 }

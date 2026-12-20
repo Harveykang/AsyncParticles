@@ -100,7 +100,8 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 			case "compat" -> switch (split[1]) {
 				case "opallight" -> OpalLightEarlyCompat.AVAILABLE;
 				case "particlestorm" -> ParticleStormEarlyCompat.AVAILABLE;
-				case "polytone" -> PolytoneEarlyCompat.AVAILABLE;
+				case "polytone" -> PolytoneEarlyCompat.AVAILABLE
+					|| ("MixinBlockPropertiesManager".equals(split[2]) && PolytoneEarlyCompat.isSupportedVersion());
 				case "sable" -> SABLE_LOADED;
 				case "particlerain" -> PARTICLERAIN_LOADED && !IS_LEGACY_PARTICLERAIN;
 				case "particlerain_vs" -> PARTICLERAIN_LOADED && !IS_LEGACY_PARTICLERAIN && VS_LOADED;
@@ -123,7 +124,8 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 				case "figura" -> FIGURA_LOADED;
 				case "veil" -> VEIL_LOADED && versionCheck("veil", "1.999999", null);
 				case "particle_interactions" -> PARTICLE_INTERACTIONS_LOADED;
-				case "immersive_portals" -> ImmPtlEarlyCompat.AVAILABLE;
+				case "immersive_portals" -> ImmPtlEarlyCompat.AVAILABLE
+					&& (!"MixinParticleTeleportation".equals(split[2]) || classExists(targetClassName));
 				case "cosycritters" -> COSYCRITTERS_LOADED;
 				case "goop" -> GOOP_LOADED;
 				case "vulkanmod" -> VULKAN_MOD_0_6;

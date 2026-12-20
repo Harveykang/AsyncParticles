@@ -42,7 +42,7 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Ljava/util/Queue;add(Ljava/lang/Object;)Z"))
 	public boolean wrapAdd(Queue<?> instance, Object e, Operation<Boolean> original) {
-		if (ConfigHelper.isGpuParticles()
+		if (ConfigHelper.isGpuParticles() && AsyncTickBehavior.getInstance().isParticlePhase()
 			&& e instanceof TextureSheetParticle tsp
 			&& GpuParticleBehavior.getInstance().canRenderFast(tsp)) {
 			GpuParticleBehavior.getInstance().onAddGpu(tsp);
@@ -58,9 +58,11 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 		slice = @Slice(from = @At(value = "FIELD", target = "Lnet/minecraft/client/particle/ParticleEngine;particlesToAdd:Ljava/util/Queue;", ordinal = 0)),
 		at = @At(value = "INVOKE", target = "Ljava/util/Queue;isEmpty()Z", ordinal = 0))
 	private void tickLastGpuStepBeforeAdd(CallbackInfo ci) {
-		if (!AsyncTickBehavior.getInstance().isLastFrozenStep() || !ConfigHelper.isGpuParticles()) {
+		AsyncTickBehavior tickBehavior = AsyncTickBehavior.getInstance();
+		if (!tickBehavior.isLastFrozenStep() || !tickBehavior.isParticlePhase() || !ConfigHelper.isGpuParticles()) {
 			return;
 		}
+		// The last frozen step must tick existing particles first.
 		for (Queue<TextureSheetParticle> queue : GpuParticleBehavior.getInstance().getGpuParticles().values()) {
 			ParticleHelper.tickGpuParticles(() -> tickParticleList(queue));
 		}
@@ -68,10 +70,10 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 
 	@Inject(method = "tick", order = 500, at = @At("TAIL"))
 	private void tickTail(CallbackInfo ci) {
-		if (!ConfigHelper.isGpuParticles()) {
+		AsyncTickBehavior tickBehavior = AsyncTickBehavior.getInstance();
+		if (!ConfigHelper.isGpuParticles() || !tickBehavior.isParticlePhase()) {
 			return;
 		}
-		AsyncTickBehavior tickBehavior = AsyncTickBehavior.getInstance();
 		if (tickBehavior.isLastFrozenStep()) {
 			asyncparticles$publishLastGpuStep();
 			return;
@@ -87,7 +89,7 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 				prepareRendering = false;
 			}
 		}
-		boolean tickAsync = ConfigHelper.isAsyncParticleTick() && tickBehavior.isParticlePhase();
+		boolean tickAsync = ConfigHelper.isAsyncParticleTick();
 		TaskHelper taskHelper = tickBehavior.getTickTaskManager();
 		Map<ParticleRenderType, Queue<TextureSheetParticle>> gpuParticles = gpuParticleBehavior.getGpuParticles();
 		int sum = 0;

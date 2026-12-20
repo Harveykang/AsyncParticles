@@ -256,12 +256,7 @@ public class AsyncTickBehavior {
 				} else if (cleanupStrategy == ParticleCleanupStrategy.MAIN_THREAD) {
 					prepareCleanupTasks(null);
 				}
-				particlePhase = true;
-				try {
-					mc.particleEngine.tick();
-				} finally {
-					particlePhase = false;
-				}
+				tickParticleEngine(mc.particleEngine);
 			}
 		}
 		tickTaskHelper.submitAll(() -> {
@@ -398,6 +393,15 @@ public class AsyncTickBehavior {
 		return cleanupTaskHelper;
 	}
 
+	public void tickParticleEngine(ParticleEngine engine) {
+		particlePhase = true;
+		try {
+			engine.tick();
+		} finally {
+			particlePhase = false;
+		}
+	}
+
 	public boolean isParticlePhase() {
 		return particlePhase;
 	}
@@ -417,6 +421,11 @@ public class AsyncTickBehavior {
 
 	public TickExceptionHandler getExceptionHandler() {
 		return exceptionHandler;
+	}
+
+	public void removeSyncParticlesIf(Predicate<Particle> predicate) {
+		syncParticles.values().forEach(sync -> sync.removeIf(predicate));
+		syncGpuParticles.values().forEach(sync -> sync.removeIf(predicate));
 	}
 
 	public Set<Particle> getSyncParticles(ParticleRenderType renderType) {

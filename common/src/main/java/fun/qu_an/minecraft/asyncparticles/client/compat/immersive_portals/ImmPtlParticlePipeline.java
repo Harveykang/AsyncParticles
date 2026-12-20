@@ -27,6 +27,7 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.*;
 import qouteall.imm_ptl.core.mixin.client.particle.IEParticle;
+import qouteall.imm_ptl.core.render.FrontClipping;
 import qouteall.q_misc_util.my_util.Plane;
 
 import java.nio.ByteBuffer;
@@ -45,8 +46,8 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 		}
 		Vec3 n = clippingPlane.normal();
 		Vec3 p = clippingPlane.pos();
-		// PortalLike.isOnDestinationSide(center, 0.5), in snapshot-relative coordinates.
-		double w = (origin.x - p.x) * n.x + (origin.y - p.y) * n.y + (origin.z - p.z) * n.z - 0.5;
+		double w = (origin.x - p.x) * n.x + (origin.y - p.y) * n.y + (origin.z - p.z) * n.z
+			+ (ImmPtlEarlyCompat.UPDATED && FrontClipping.isClippingEnabled ? 0.5 : -0.5);
 		return equation.set((float) n.x, (float) n.y, (float) n.z, (float) w);
 	}
 
@@ -187,7 +188,7 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 		boolean found = false;
 		for (int i = 0; i < batches.size(); i++) {
 			LayerBatch batch = batches.get(i);
-			// Select the world using the input ImmPtlRegionKey; output keys only index slices.
+			// Select the world using the input ImmPtlRegionKey, ImmPtlRenderKey keys only index slices.
 			if (((ImmPtlRegionKey) batch.key).level() == level) {
 				if (!found) {
 					found = true;
@@ -197,6 +198,7 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 				state.endBatch = i + 1;
 				state.visibleParticleCount += batch.count();
 			} else if (found) {
+				// Batches for the same world are contiguous.
 				break;
 			}
 		}

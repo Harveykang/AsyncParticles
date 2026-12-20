@@ -40,7 +40,7 @@ dependencies {
     compileOnly 'dev.yumi.mc.core:yumi-mc-foundation:1.0.0-beta.1+1.21.1:mojmap@jar'
 
     /* Particle Rain */
-    modCompileOnly "maven.modrinth:particle-rain:v4.0.1+$minecraft_version-fabric"
+    modCompileOnly "maven.modrinth:particle-rain:v4.0.5+$minecraft_version-fabric"
 
     /* Effectual */
 //    modCompileOnly 'maven.modrinth:effectual:1.1.0-1.21.1'
@@ -139,24 +139,31 @@ dependencies {
     modCompileOnly('org.mesdag:OpalLight-neoforge-1.21.1:1.2.3.3') { transitive = false }
 }
 
-tasks.register('compileSpirv') {
-    def paths = ['particle_gpu_acceleration/vk_particle_compute', 'compat/particlestorm/vk_quad']
-    paths.each { shader ->
-        def shaderSrc = file("src/main/resources/assets/asyncparticles/${shader}.comp")
-        def dest = layout.buildDirectory.file("resources/main/assets/asyncparticles/${shader}.spv").get().asFile
-        inputs.file shaderSrc
+def spirvDir = layout.buildDirectory.dir('generated/spirv')
+def spirvShaders = [
+        Particles: 'particle_gpu_acceleration/vk_particle_compute',
+        ParticleStorm: 'compat/particlestorm/vk_quad'
+]
+
+def spirvTasks = spirvShaders.collect { name, shader ->
+    tasks.register("compile${name}Spirv", Exec) {
+        def src = file("src/main/resources/assets/asyncparticles/${shader}.comp")
+        def dest = spirvDir.get().file("${shader}.spv").asFile
+        inputs.file src
         outputs.file dest
-        doLast {
-            dest.parentFile.mkdirs()
-            project.exec {
-                commandLine rootProject.glsl_validator,
-                        '-V', '-S', 'comp', '--target-env', 'vulkan1.0',
-                        shaderSrc.absolutePath, '-o', dest.absolutePath
-            }
-        }
+        commandLine rootProject.glsl_validator, '-V', '-S', 'comp', '--target-env', 'vulkan1.0',
+                src, '-o', dest
     }
+}
+
+tasks.register('compileSpirv') {
+    dependsOn spirvTasks
 }
 
 processResources {
     dependsOn compileSpirv
+    from(spirvDir) {
+        include spirvShaders.values().collect { it + '.spv' }
+        into 'assets/asyncparticles'
+    }
 }

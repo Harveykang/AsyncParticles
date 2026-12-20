@@ -43,6 +43,7 @@ public class Diagnostic {
 	private static final ExceptionTracker.ExceptionQueue GPU_MAPPING_FAILURES = new ExceptionTracker.ExceptionQueue();
 	private static boolean temporaryMark_DisableGpuParticles;
 	private static String reasonOfDisableGpuParticles;
+	private static boolean warnedGetGpuLightFailure;
 
 	public static boolean isTemporaryDisableGpuParticles() {
 		return temporaryMark_DisableGpuParticles;
@@ -335,6 +336,13 @@ public class Diagnostic {
 				));
 				ThreadUtil.runOnClient(() -> AsyncTickBehavior.getInstance().reset());
 			}
+		}
+	}
+
+	public static synchronized void onGetGpuLightFailure(Exception e) {
+		if (!warnedGetGpuLightFailure) {
+			warnedGetGpuLightFailure = true;
+			LOGGER.error("Error while getting GPU light level. This is likely caused by an incompatible mod.", e);
 		}
 	}
 }
