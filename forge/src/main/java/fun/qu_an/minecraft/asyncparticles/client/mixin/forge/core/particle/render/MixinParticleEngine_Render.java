@@ -4,7 +4,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleEngineAddon;
-import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.ComputeExecutionStage;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.ParticleCullingMode;
@@ -74,7 +73,7 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 		ParticleLayout particleLayout = null;
 		IParticleRenderer particleRenderer = null;
 		if (ConfigHelper.isGpuParticles()) {
-			if (ImmPtlEarlyCompat.AVAILABLE || ConfigHelper.getComputeExecutionStage() == ComputeExecutionStage.PARTICLE_RENDERING) {
+			if (ConfigHelper.getComputeExecutionStage() == ComputeExecutionStage.PARTICLE_RENDERING) {
 				GpuParticleBehavior.getInstance().compute(camera, f);
 			}
 			particleLayout = GpuParticleBehavior.getInstance().ensureComputeReady();

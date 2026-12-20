@@ -504,9 +504,9 @@ class ClothConfigMenus {
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.particlestorm.mixin"),
 				displayMixinConfig.isParticleStormMixinEnabled())
 			.setDefaultValue(defaultMixinConfig.isParticleStormMixinEnabled())
-			.setTooltip(compatMixinTooltip("particlestorm", "ParticleStorm", ParticleStormEarlyCompat.isSupportedVersion()))
+			.setTooltip(compatMixinTooltip("particlestorm", "ParticleStorm", ParticleStormEarlyCompat.SUPPORTED))
 			.setSaveConsumer(displayMixinConfig::setParticleStormMixinEnabled)
-			.setRequirement(() -> ParticleStormEarlyCompat.isSupportedVersion())
+			.setRequirement(() -> ParticleStormEarlyCompat.SUPPORTED)
 			.requireRestart()
 			.build(), originalMixinConfig.isParticleStormMixinEnabled());
 		AbstractConfigListEntry<Boolean> particleStormGpuRendering = modifyOriginal(entryBuilder
@@ -522,7 +522,7 @@ class ClothConfigMenus {
 				return Optional.of(new MutableComponent[]{component});
 			})
 			.setSaveConsumer(newValue -> displayConfig.particleStorm.gpuRendering = newValue)
-			.setRequirement(() -> ParticleStormEarlyCompat.isSupportedVersion() && particleStormMixin.getValue() && Backends.supportsGpuAcceleration())
+			.setRequirement(() -> ParticleStormEarlyCompat.SUPPORTED && particleStormMixin.getValue() && Backends.supportsGpuAcceleration())
 			.build(), originalConfig.particleStorm.gpuRendering);
 		particleStormEntries.add(particleStormMixin);
 		particleStormEntries.add(particleStormGpuRendering);
@@ -622,6 +622,8 @@ class ClothConfigMenus {
 						MAKE_BUBBLES_POP_LOADED ? "Make Bubbles Pop" : null,
 						COSYCRITTERS_LOADED ? "CosyCritters" : null,
 						IMMERSIVE_PORTALS_LOADED ? "Immersive Portals" : null,
+						POLYTONE_LOADED ? "Polytone" : null,
+						SPAWN_LOADED ? "Spawn" : null,
 						SUBTLE_EFFECTS_LOADED ? "Subtle Effects" : null
 					);
 				} else {

@@ -22,9 +22,6 @@ dependencies {
 
     compileOnly(project(':common')) { transitive false }
 
-    /* Particle Rain */
-    modCompileOnly "maven.modrinth:particle-rain:3.0.6-1.20"
-
     // Create
     modCompileOnly("com.simibubi.create:create-fabric-1.20.1:0.5.1-j-build.1631+mc1.20.1")
 

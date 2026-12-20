@@ -1,6 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm;
 
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backend;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ShaderCompiler;
 import net.minecraft.client.Camera;
@@ -47,7 +48,12 @@ public final class ParticleStormShader {
 
 	private static Shader createShader(String file) {
 		int program = ShaderCompiler.createShaderProgram(GL20C.GL_VERTEX_SHADER,
-			"/assets/asyncparticles/compat/particlestorm/" + file, id -> {
+			"/assets/asyncparticles/compat/particlestorm/" + file,
+			new String[]{
+				Backends.backend == Backend.OPENGL_ON_ES ? "#define ASYNCPARTICLES_GL_ON_ES" : null,
+				ImmPtlEarlyCompat.AVAILABLE ? "#define IMM_PTL_CLIPPING 1" : null
+			},
+			id -> {
 				String[] attributes = {"OldPosition", "Position", "Size", "UVMin", "UVMax", "Color", "Light",
 					"OldRotation", "RotationAndMode", "Facing"};
 				for (int i = 0; i < attributes.length; i++) {

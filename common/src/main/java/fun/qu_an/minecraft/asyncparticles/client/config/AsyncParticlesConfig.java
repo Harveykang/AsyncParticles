@@ -59,7 +59,6 @@ public class AsyncParticlesConfig {
 	public static boolean tick$tickWeatherAsync;
 	public static boolean tick$deferredTextureTick;
 	public static int tick$failPerSecLimit;
-	public static FailBehavior tick$failBehavior;
 	public static boolean tick$suppressCME;
 	public static Set<String> tick$syncAnimationClasses = new LinkedHashSet<>();
 	public static Set<String> tick$syncParticleClasses = new LinkedHashSet<>();
@@ -349,7 +348,6 @@ public class AsyncParticlesConfig {
 			boolean tickWeatherAsync = !PHYSICSMOD_LOADED;
 			boolean deferredTextureTick = !AXIOM_LOADED;
 			int failPerSecLimit = 5;
-			FailBehavior failBehavior = FailBehavior.RAISE_CRASH;
 			boolean suppressCME = false;
 			Set<String> syncAnimationClasses = new LinkedHashSet<>();
 			Set<String> syncParticleClasses = new LinkedHashSet<>();
@@ -363,6 +361,7 @@ public class AsyncParticlesConfig {
 				syncParticleClasses.add("com.goby56.wakes.particle.custom.SplashPlaneParticle");
 				syncParticleClasses.add("com.leclowndu93150.wakes.particle.custom.SplashPlaneParticle");
 				syncParticleClasses.add("com.endertech.minecraft.mods.adchimneys.particles.ModernSmokeParticle$Instance");
+				syncParticleClasses.add("net.magister.liberanimalium.render.gpu.GpuParticles$Anchor");
 			}
 
 			private void flat() {
@@ -373,7 +372,6 @@ public class AsyncParticlesConfig {
 				tick$tickWeatherAsync = tickWeatherAsync && !PHYSICSMOD_LOADED;
 				tick$deferredTextureTick = deferredTextureTick && !AXIOM_LOADED;
 				tick$failPerSecLimit = Mth.clamp(failPerSecLimit, 0, 256);
-				tick$failBehavior = requireNonNullElse(failBehavior, FailBehavior.RAISE_CRASH);
 				tick$suppressCME = suppressCME;
 				tick$syncAnimationClasses = new LinkedHashSet<>(syncAnimationClasses);
 				tick$syncParticleClasses = new LinkedHashSet<>(syncParticleClasses);
@@ -386,7 +384,6 @@ public class AsyncParticlesConfig {
 				tickWeatherAsync = tick$tickWeatherAsync;
 				deferredTextureTick = tick$deferredTextureTick;
 				failPerSecLimit = tick$failPerSecLimit;
-				failBehavior = tick$failBehavior;
 				suppressCME = tick$suppressCME;
 				syncAnimationClasses.addAll(tick$syncAnimationClasses);
 				syncParticleClasses.addAll(tick$syncParticleClasses);

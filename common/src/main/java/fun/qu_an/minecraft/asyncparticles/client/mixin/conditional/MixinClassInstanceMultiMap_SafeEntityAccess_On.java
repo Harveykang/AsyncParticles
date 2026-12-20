@@ -38,10 +38,7 @@ public class MixinClassInstanceMultiMap_SafeEntityAccess_On {
 
 	@Inject(method = "<init>", at = @At("RETURN"))
 	private void newHashMap(Class<?> baseClass, CallbackInfo ci) {
-		if (!ThreadUtil.isOnMainThread()) {
-			return;
-		}
-		if (byClass instanceof ConcurrentMap<?, ?>) {
+		if (!ThreadUtil.isOnMainThread() || byClass instanceof ConcurrentMap<?, ?>) {
 			return;
 		}
 		AsyncReadArrayList<?> instances = new AsyncReadArrayList<>(allInstances, true, ThreadUtil::isOnMainThread);

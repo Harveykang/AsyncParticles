@@ -7,6 +7,7 @@ import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleEngineAddon;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.ParticleHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import net.minecraft.client.particle.*;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,7 +23,7 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Ljava/util/Queue;add(Ljava/lang/Object;)Z"))
 	public boolean wrapAdd(Queue<?> instance, Object e, Operation<Boolean> original) {
-		if (ConfigHelper.isGpuParticles()
+		if (ConfigHelper.isGpuParticles() && AsyncTickBehavior.getInstance().isParticlePhase()
 			&& e instanceof TextureSheetParticle tsp
 			&& GpuParticleBehavior.getInstance().canRenderFast(tsp)) {
 			GpuParticleBehavior.getInstance().onAddGpu(tsp);

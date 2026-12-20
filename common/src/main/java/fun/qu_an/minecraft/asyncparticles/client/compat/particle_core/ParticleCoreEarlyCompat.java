@@ -6,6 +6,9 @@ import me.fzzyhmstrs.particle_core.PcDisable;
 import java.util.*;
 
 public class ParticleCoreEarlyCompat {
+	public static final boolean RENDER_DISTANCE_ENABLED = ModListHelper.PARTICLE_CORE_LOADED
+		&& !PcDisable.INSTANCE.getDisabledOptimizations().getDisableOptimizations().contains("RENDER_DISTANCE");
+
 	/**
 	 * These mixins conflict with us
 	 * @see me.fzzyhmstrs.particle_core.mixins.ParticleManagerFrustumMixin

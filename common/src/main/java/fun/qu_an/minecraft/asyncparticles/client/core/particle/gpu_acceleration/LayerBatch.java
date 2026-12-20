@@ -18,6 +18,15 @@ public class LayerBatch {
 		return tickCount + appendCount;
 	}
 
+	public static LayerBatch find(Collection<LayerBatch> batches, IParticleBatchKey key) {
+		for (LayerBatch batch : batches) {
+			if (batch.key.equals(key)) {
+				return batch;
+			}
+		}
+		return null;
+	}
+
 	public static int totalAppendCount(Collection<LayerBatch> batches) {
 		int count = 0;
 		for (LayerBatch batch : batches) {

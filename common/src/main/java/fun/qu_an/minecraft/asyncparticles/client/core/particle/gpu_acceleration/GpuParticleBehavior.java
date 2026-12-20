@@ -143,7 +143,7 @@ public class GpuParticleBehavior {
 
 	@ApiStatus.Internal
 	public void setupNextTickRendering(int required) {
-		int capacity = getNextCapacity(required);
+		int capacity = ParticleBufferCapacity.next(this.capacity, required, DEFAULT_PARTICLE_LIMIT);
 		if (capacity != this.capacity) {
 			if (renderer != null) {
 				renderer.resize(capacity);
@@ -151,17 +151,6 @@ public class GpuParticleBehavior {
 			this.capacity = capacity;
 		}
 		initRendering();
-	}
-
-	private int getNextCapacity(int required) {
-		int capacity = this.capacity;
-		if (capacity < required) {
-			capacity = ParticleBufferCapacity.roundUp(required);
-		} else if (capacity > DEFAULT_PARTICLE_LIMIT && ConfigHelper.isShrinkGpuParticleBuffers()
-			&& required < (capacity >> 2)) {
-			capacity = ParticleBufferCapacity.roundUp(Math.max(required, DEFAULT_PARTICLE_LIMIT));
-		}
-		return capacity;
 	}
 
 	public Map<ParticleRenderType, Queue<TextureSheetParticle>> getGpuParticles() {

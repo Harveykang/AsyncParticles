@@ -28,7 +28,7 @@ public abstract class MixinParticleEngine {
 
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void publishTick(CallbackInfo ci) {
-		if (ConfigHelper.isParticleStormGpuRendering()) {
+		if (ConfigHelper.isParticleStormGpuRendering() && (Object) this == Minecraft.getInstance().particleEngine) {
 			ParticleStormCompat.afterTick(particles, Minecraft.getInstance().gameRenderer.getMainCamera());
 		}
 	}

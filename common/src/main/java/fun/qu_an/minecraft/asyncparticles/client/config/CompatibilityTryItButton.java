@@ -164,7 +164,6 @@ public class CompatibilityTryItButton extends Button {
 			&& o.failPerSecLimit == tick.failPerSecLimit
 			&& o.suppressCME == tick.suppressCME
 			&& o.particleAsyncMode == tick.particleAsyncMode
-			&& o.failBehavior == tick.failBehavior
 //					&& syncParticleClasses.equals(tick.syncParticleClasses)
 			;
 	}

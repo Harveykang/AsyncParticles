@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(AbstractConfigListEntry.class)
-public interface AbstractConfigListEntryAccessor {
+public interface AccessorAbstractConfigListEntry {
 	@Accessor(value = "requiresRestart", remap = false)
 	boolean asyncparticles$isRequiresRestart();
 }

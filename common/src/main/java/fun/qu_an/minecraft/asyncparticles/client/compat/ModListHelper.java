@@ -2,7 +2,6 @@ package fun.qu_an.minecraft.asyncparticles.client.compat;
 
 import dev.architectury.injectables.annotations.ExpectPlatform;
 import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
-import me.fzzyhmstrs.particle_core.PcDisable;
 import org.sinytra.connector.loader.ConnectorEarlyLoader;
 
 public class ModListHelper {
@@ -143,14 +142,14 @@ public class ModListHelper {
 	public static final boolean COSYCRITTERS_LOADED = isModLoaded("cosycritters");
 	/* Ancient Remnants */
 	public static final boolean ANCIENT_REMNANTS_LOADED = isModLoaded("ancient_remnants");
+	/* Spawn */
+	public static final boolean SPAWN_LOADED = isModLoaded("spawn") && classExists("com.ninni.spawn.Spawn");
 	/* Reign of Nether */
 	public static final boolean REIGNOFNETHER_LOADED = isModLoaded("reignofnether");
 	/* Accelerated Rendering */
 	public static final boolean ACCELERATED_RENDERING_LOADED = isModLoaded("acceleratedrendering");
 	/* Particle Core */
 	public static final boolean PARTICLE_CORE_LOADED = isModLoaded("particle_core");
-	public static final boolean PARTICLE_CORE_ASYNC_ENABLED = PARTICLE_CORE_LOADED
-		&& !PcDisable.INSTANCE.getDisabledOptimizations().getDisableOptimizations().contains("ASYNC");
 	/* Polytone */
 	public static final boolean POLYTONE_LOADED = isModLoaded("polytone");
 	public static final boolean POLYTONE_CUSTOM_PARTICLES_EXISTS = POLYTONE_LOADED

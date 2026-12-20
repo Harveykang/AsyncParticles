@@ -1,21 +1,25 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle;
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.LightCachedParticleAddon;
+import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleEngineAddon;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.a_good_place.AGoodPlaceCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightEarlyCompat;
-import fun.qu_an.minecraft.asyncparticles.client.compat.particlerain.ParticleRainCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneParticleAddon;
+import fun.qu_an.minecraft.asyncparticles.client.config.AsyncParticlesConfig;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.BusyWaitEvictingQueue;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.IntParticleThreadLocal;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.IterationSafeEvictingQueue;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.world.level.chunk.MissingPaletteEntryException;
 
@@ -34,6 +38,31 @@ public class ParticleHelper {
 		return IterationSafeEvictingQueue.newInstance(initSize, ConfigHelper.getParticleLimit(), ParticleHelper::onEvict);
 	}
 
+	public static void clearParticles(ParticleEngine engine) {
+		// Keep other particle engines from resetting our internal state.
+		boolean active = engine == Minecraft.getInstance().particleEngine;
+		if (active) {
+			AsyncTickBehavior.getInstance().reset();
+		} else {
+			AsyncTickBehavior.getInstance().awaitParticleTasks();
+		}
+		ParticleEngineAddon addon = (ParticleEngineAddon) engine;
+		addon.asyncparticles$switchToTickQueue();
+		addon.asyncparticles$discardParticlesToAdd();
+		if (!engine.particlesToAdd.isEmpty()) {
+			// Just in case a particle is created inside the `remove` method
+			engine.particlesToAdd.clear();
+		}
+
+		engine.trackingEmitters.forEach(ParticleHelper::removeIfAliveIgnoreExceptions);
+		engine.trackingEmitters = BusyWaitEvictingQueue.newInstance(AsyncParticlesConfig.MIN_PARTICLE_LIMIT / 4,
+			ConfigHelper.getParticleLimit(), ParticleHelper::onEvict);
+		engine.particles.values().forEach(queue -> queue.forEach(ParticleHelper::removeIfAliveIgnoreExceptions));
+		if (active) {
+			onClearParticles();
+		}
+	}
+
 	public static void onClearParticles() {
 		GpuParticleBehavior.getInstance().onClearParticles();
 		if (OpalLightEarlyCompat.AVAILABLE) {
@@ -41,9 +70,6 @@ public class ParticleHelper {
 		}
 		if (ModListHelper.A_GOOD_PLACE_LOADED) {
 			AGoodPlaceCompat.onParticleEngineClear();
-		}
-		if (ModListHelper.PARTICLERAIN_LOADED) {
-			ParticleRainCompat.onParticleEngineClear();
 		}
 		if (PolytoneEarlyCompat.AVAILABLE) {
 			PolytoneCompat.onParticleEngineClear();
@@ -98,13 +124,12 @@ public class ParticleHelper {
 	}
 
 	public static void onEvictIgnoreExceptions(Particle particle) {
-		particle.getParticleGroup().ifPresent(limit -> Minecraft.getInstance().particleEngine.updateCount(limit, -1));
-		try {
-			if (particle.isAlive()) {
-				particle.remove();
-			}
-		} catch (Exception ignored) {
-		}
+		onDiscardToAdd(Minecraft.getInstance().particleEngine, particle);
+	}
+
+	public static void onDiscardToAdd(ParticleEngine engine, Particle particle) {
+		particle.getParticleGroup().ifPresent(limit -> engine.updateCount(limit, -1));
+		removeIfAliveIgnoreExceptions(particle);
 	}
 
 	public static void tickGpuParticles(Runnable tickRunnable) {

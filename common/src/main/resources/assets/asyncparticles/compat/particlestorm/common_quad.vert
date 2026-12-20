@@ -99,7 +99,8 @@ void main() {
     vec3 center = mix(OldPosition, Position, PartialTick) + CameraOffset;
 
 #ifdef IMM_PTL_CLIPPING
-    if (dot(ImmPtl_PortalPlane.xyz, BoundingBoxCenter) + ImmPtl_PortalPlane.w <= 0.0) {
+    vec3 boxCenter = BoundingBoxCenter + (OldPosition - Position) * (1.0 - PartialTick);
+    if (dot(ImmPtl_PortalPlane.xyz, boxCenter) + ImmPtl_PortalPlane.w <= 0.0) {
         writeQuad(center, vec3(0.0), vec3(0.0));
         return;
     }

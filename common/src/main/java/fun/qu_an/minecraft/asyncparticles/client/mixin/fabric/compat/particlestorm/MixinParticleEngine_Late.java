@@ -1,6 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.fabric.compat.particlestorm;
 
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormCompat;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.ParticleEngine;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -11,6 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinParticleEngine_Late {
 	@Inject(method = "clearParticles", at = @At("HEAD"))
 	private void releaseRenderer(CallbackInfo ci) {
-		ParticleStormCompat.release();
+		if ((Object) this == Minecraft.getInstance().particleEngine) {
+			ParticleStormCompat.release();
+		}
 	}
 }

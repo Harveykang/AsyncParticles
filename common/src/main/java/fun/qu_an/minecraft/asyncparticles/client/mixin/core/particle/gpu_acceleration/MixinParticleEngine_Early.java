@@ -32,10 +32,10 @@ public abstract class MixinParticleEngine_Early {
 
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void tickTail(CallbackInfo ci) {
-		if (!ConfigHelper.isGpuParticles()) {
+		AsyncTickBehavior tickBehavior = AsyncTickBehavior.getInstance();
+		if (!ConfigHelper.isGpuParticles() || !tickBehavior.isParticlePhase()) {
 			return;
 		}
-		AsyncTickBehavior tickBehavior = AsyncTickBehavior.getInstance();
 		GpuParticleBehavior gpuParticleBehavior = GpuParticleBehavior.getInstance();
 		int publishedCapacity = 0;
 		boolean prepareRendering = tickBehavior.isTailTick();
@@ -47,7 +47,7 @@ public abstract class MixinParticleEngine_Early {
 				prepareRendering = false;
 			}
 		}
-		boolean tickAsync = ConfigHelper.isAsyncParticleTick() && tickBehavior.isParticlePhase();
+		boolean tickAsync = ConfigHelper.isAsyncParticleTick();
 		TaskHelper taskHelper = tickBehavior.getTickTaskManager();
 		Map<ParticleRenderType, Queue<TextureSheetParticle>> gpuParticles = gpuParticleBehavior.getGpuParticles();
 		int sum = 0;

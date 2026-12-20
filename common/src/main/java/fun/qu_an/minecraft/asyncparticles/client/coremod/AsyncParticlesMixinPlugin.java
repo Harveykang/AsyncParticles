@@ -125,7 +125,8 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 				case "shimmer" -> SHIMMER_LOADED;
 				case "immediatelyfast" -> IMMEDIATELY_FAST_LOADED;
 				case "figura" -> FIGURA_LOADED;
-				case "immersive_portals" -> ImmPtlEarlyCompat.AVAILABLE;
+				case "immersive_portals" -> ImmPtlEarlyCompat.AVAILABLE
+					&& (!"MixinParticleTeleportation".equals(split[2]) || classExists(targetClassName));
 				case "cosycritters" -> COSYCRITTERS_LOADED;
 				case "goop" -> GOOP_LOADED;
 				default -> throw new IllegalArgumentException("Unknown compat mixin: " + mixinClassName);

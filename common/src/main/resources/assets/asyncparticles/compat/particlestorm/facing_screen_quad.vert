@@ -52,7 +52,8 @@ void main() {
     // https://github.com/MoePus/Flerovium/blob/e7e43403191613c77b0beded2f12136897c5041c/LICENSE
     vec2 size = Size;
 #ifdef IMM_PTL_CLIPPING
-    if (dot(ImmPtl_PortalPlane.xyz, BoundingBoxCenter) + ImmPtl_PortalPlane.w <= 0.0) {
+    vec3 boxCenter = BoundingBoxCenter + (OldPosition - Position) * (1.0 - PartialTick);
+    if (dot(ImmPtl_PortalPlane.xyz, boxCenter) + ImmPtl_PortalPlane.w <= 0.0) {
         size = vec2(0.0);
     }
 #endif

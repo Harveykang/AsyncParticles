@@ -247,7 +247,7 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 	}
 
 	private static final class Batch extends LayerBatch {
-		boolean cameraOnly = true;
+		boolean cameraOnly = true; // Looks 2D on screen only.
 
 		Batch(IParticleBatchKey key) {
 			super(key);

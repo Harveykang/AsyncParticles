@@ -4,6 +4,8 @@ import com.mojang.blaze3d.vertex.*;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.ByteBuffer;
+
 public class FakeBufferBuilder extends BufferBuilder {
 	public static final FakeBufferBuilder INSTANCE = new FakeBufferBuilder();
 
@@ -75,13 +77,15 @@ public class FakeBufferBuilder extends BufferBuilder {
 		return true;
 	}
 
+	@Override
 	@Nullable
-	public BufferBuilder.RenderedBuffer endOrDiscardIfEmpty() {
-		throw new UnsupportedOperationException("Cannot end or discard a " + this.getClass().getSimpleName());
+	public RenderedBuffer endOrDiscardIfEmpty() {
+		return null;
 	}
 
+	@Override
 	public RenderedBuffer end() {
-		throw new UnsupportedOperationException("Cannot end a " + this.getClass().getSimpleName());
+		return FakeRenderedBuffer.INSTANCE;
 	}
 
 	@Override
@@ -96,5 +100,29 @@ public class FakeBufferBuilder extends BufferBuilder {
 
 	public boolean building() {
 		return false;
+	}
+
+	private static final class FakeRenderedBuffer extends RenderedBuffer {
+		private static final ByteBuffer EMPTY = ByteBuffer.allocateDirect(0);
+		private static final FakeRenderedBuffer INSTANCE = new FakeRenderedBuffer();
+
+		private FakeRenderedBuffer() {
+			FakeBufferBuilder.INSTANCE.super(0, new DrawState(DefaultVertexFormat.PARTICLE, 0, 0,
+				VertexFormat.Mode.QUADS, VertexFormat.IndexType.SHORT, false, true));
+		}
+
+		@Override
+		public ByteBuffer vertexBuffer() {
+			return EMPTY;
+		}
+
+		@Override
+		public ByteBuffer indexBuffer() {
+			return EMPTY;
+		}
+
+		@Override
+		public void release() {
+		}
 	}
 }

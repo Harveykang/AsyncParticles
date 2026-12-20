@@ -21,19 +21,19 @@ public abstract class MixinMolangParticleInstance extends TextureSheetParticle i
 	@Shadow
 	protected float yRotO;
 	@Unique
-	private long asyncparticles$gpuGeneration;
+	private int asyncparticles$gpuGeneration;
 
 	protected MixinMolangParticleInstance(ClientLevel level, double x, double y, double z) {
 		super(level, x, y, z);
 	}
 
 	@Override
-	public long asyncparticles$getGpuGeneration() {
+	public int asyncparticles$getGpuGeneration() {
 		return asyncparticles$gpuGeneration;
 	}
 
 	@Override
-	public void asyncparticles$setGpuGeneration(long generation) {
+	public void asyncparticles$setGpuGeneration(int generation) {
 		asyncparticles$gpuGeneration = generation;
 	}
 
@@ -64,10 +64,6 @@ public abstract class MixinMolangParticleInstance extends TextureSheetParticle i
 
 	@Override
 	public int asyncparticles$getParticleStormLight(float partialTickTime) {
-		try {
-			return getLightColor(partialTickTime);
-		} catch (Exception ignore) {
-			return 0;
-		}
+		return getLightColor(partialTickTime);
 	}
 }

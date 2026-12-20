@@ -1,32 +1,35 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.immersive_portals;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlCompat;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleEngine;
-import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.core.ClientWorldLoader;
-import qouteall.imm_ptl.core.render.context_management.PortalRendering;
-import qouteall.imm_ptl.core.render.context_management.RenderStates;
 
 @Mixin(value = ParticleEngine.class)
 public class MixinParticleEngine {
+	/**
+	 * Pairs with the cancellation of ImmPtl's onTickParticle to avoid double ticking.
+	 * @see fun.qu_an.minecraft.asyncparticles.client.coremod.cancellers.AsyncParticlesMixinMemberCanceller#shouldCancelMethod
+	 */
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
 	private void onRemoteTick(CallbackInfo ci) {
 		if (ClientWorldLoader.isClientRemoteTicking) {
+			Minecraft mc = Minecraft.getInstance();
+			((ImmPtlCompat.RemoteView) mc.level).asyncparticles$setRemoteCameraPos(mc.gameRenderer.getMainCamera().getPosition());
 			ci.cancel();
 		}
 	}
 
-	@Dynamic
-	@Inject(method = {
-		"Lnet/minecraft/client/particle/ParticleEngine;render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lnet/minecraft/client/renderer/LightTexture;Lnet/minecraft/client/Camera;F)V",
-		"Lnet/minecraft/client/particle/ParticleEngine;render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lnet/minecraft/client/renderer/LightTexture;Lnet/minecraft/client/Camera;FLnet/minecraft/client/renderer/culling/Frustum;)V"},
-		at = @At("HEAD"), cancellable = true)
-	private void onRender(CallbackInfo ci) {
-		if (PortalRendering.isRendering() && RenderStates.getRenderedPortalNum() > 4) {
-			ci.cancel();
-		}
+	@ModifyArg(method = "makeParticle", index = 1, at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/particle/ParticleProvider;createParticle(Lnet/minecraft/core/particles/ParticleOptions;Lnet/minecraft/client/multiplayer/ClientLevel;DDDDDD)Lnet/minecraft/client/particle/Particle;"))
+	private ClientLevel getSpawnLevel(ClientLevel original) {
+		ClientLevel level = ImmPtlCompat.SPAWN_LEVEL.get();
+		return level == null ? original : level;
 	}
 }

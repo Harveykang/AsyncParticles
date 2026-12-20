@@ -6,6 +6,9 @@ import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightCompa
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.sodium.SodiumSpriteTracker;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.particle.TextureSheetParticle;
@@ -87,7 +90,12 @@ public abstract class MixinTextureSheetParticle extends SingleQuadParticle imple
 		}
 		try {
 			return getLightColor(partialTickTime);
-		} catch (Exception ignore) {
+		} catch (Exception e) {
+			if (ThreadUtil.isOnParticleThread()) {
+				Diagnostic.onGetGpuLightFailure(e);
+			} else {
+				throw ExceptionUtil.toThrowDirectly(e);
+			}
 			return 0;
 		}
 	}

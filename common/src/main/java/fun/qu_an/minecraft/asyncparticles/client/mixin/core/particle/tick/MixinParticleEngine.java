@@ -127,6 +127,9 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 				}
 			} finally {
 				asyncparticles$switchToTickQueue();
+				if (!tickBehavior.isParticlePhase()) {
+					asyncparticles$addDefers();
+				}
 			}
 		}
 	}
@@ -185,8 +188,8 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 					continue;
 				}
 				((ParticleAddon) particle).asyncparticles$setTicked();
+				((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
 			}
-			((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
 		}
 		if (!isAsync) { // sync tick
 			// The owning queue updates group counts through ParticleHelper.onEvict.

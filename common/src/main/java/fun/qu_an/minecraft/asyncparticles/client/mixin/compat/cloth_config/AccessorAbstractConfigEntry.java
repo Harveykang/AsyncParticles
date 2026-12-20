@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 import java.util.function.Consumer;
 
 @Mixin(AbstractConfigEntry.class)
-public interface AbstractConfigEntryAccessor {
+public interface AccessorAbstractConfigEntry {
 	@Accessor(value = "saveCallback", remap = false)
 	<T> Consumer<T> asyncparticles$getSaveCallback();
 }

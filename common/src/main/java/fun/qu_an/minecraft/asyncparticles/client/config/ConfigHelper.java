@@ -62,7 +62,7 @@ public class ConfigHelper {
 			.stream()
 			.map(className -> {
 				try {
-					return Class.forName(className);
+					return Class.forName(className, false, ConfigHelper.class.getClassLoader());
 				} catch (ClassNotFoundException e) {
 					return null;
 				}
