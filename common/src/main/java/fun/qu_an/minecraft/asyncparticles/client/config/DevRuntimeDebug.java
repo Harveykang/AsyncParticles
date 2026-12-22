@@ -1,10 +1,13 @@
 package fun.qu_an.minecraft.asyncparticles.client.config;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backend;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.GlCommands;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.util.TriState;
 import org.lwjgl.opengl.GL;
 
@@ -27,6 +30,7 @@ public class DevRuntimeDebug {
 				directStateAccess = TriState.DEFAULT;
 				changed = false;
 			} else {
+				GpuParticleBehavior.getInstance().reset();
 				Backends.glTf = switch (transformFeedbackGlCommand) {
 					case AUTO -> Backends.getGlTf(GL.getCapabilities());
 					case GL30 -> new GlCommands.TransformFeedback.GL30();
@@ -42,10 +46,45 @@ public class DevRuntimeDebug {
 						yield Backends.getGl(Backends.backend == Backend.OPENGL_ON_ES, GL_ARB_direct_state_access, Backends.gl.vertexAttribBinding());
 					}
 				};
-				GpuParticleBehavior.getInstance().close();
 				changed = transformFeedbackGlCommand != TransformFeedbackGlCommand.AUTO || directStateAccess != TriState.DEFAULT;
 			}
 		}
+	}
+
+	public static void debugAllDiagnostics() {
+		ThreadUtil.assertOnMainThread();
+		AsyncTickBehavior ticks = AsyncTickBehavior.getInstance();
+		ticks.awaitParticleTasks();
+		Diagnostic.reset();
+		AsyncParticlesConfig.LOGGER.info("[AsyncParticles] Triggering all diagnostics for testing.");
+
+		// Entity lifecycle and GPU tick failures each disable async ticking.
+		ticks.getTickTaskManager().submitImmediately(Diagnostic::onWorkerEntityLifecycle);
+		ticks.awaitParticleTasks();
+		Diagnostic.reset();
+
+		Exception error = new IllegalStateException("AsyncParticles diagnostic test");
+		ParticleAsyncMode mode = AsyncParticlesConfig.tick$particleAsyncMode;
+		boolean gpuOnly = AsyncParticlesConfig.tick$gpuOnlyAsyncParticleTick;
+		try {
+			AsyncParticlesConfig.tick$particleAsyncMode = ParticleAsyncMode.SEQUENTIAL;
+			AsyncParticlesConfig.tick$gpuOnlyAsyncParticleTick = false;
+			Diagnostic.errorParticleRenderOnMainThread(error);
+			ticks.getTickTaskManager().submitImmediately(() -> {
+				Diagnostic.illegalEntityStorageAccess();
+				Diagnostic.illegalBlockEntityStorageAccess();
+				Diagnostic.onWorkerLegacyRandomAccess();
+				Diagnostic.errorAsyncAnimateTick(error);
+				Diagnostic.errorAsyncWeatherTick(error);
+				Diagnostic.errorAsyncParticleTick(error);
+				Diagnostic.errorAsyncGpuParticleTick(error);
+			});
+			ticks.awaitParticleTasks();
+		} finally {
+			AsyncParticlesConfig.tick$particleAsyncMode = mode;
+			AsyncParticlesConfig.tick$gpuOnlyAsyncParticleTick = gpuOnly;
+		}
+		Diagnostic.onRepeatedGpuMappingFailure(error);
 	}
 
 	public enum TransformFeedbackGlCommand {

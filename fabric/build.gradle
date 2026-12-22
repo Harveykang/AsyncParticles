@@ -48,7 +48,8 @@ dependencies {
 
     /* Performance */
     localRuntime "maven.modrinth:sodium:mc26.3-0.9.2-fabric"
-//    localRuntime 'maven.modrinth:sodium-extra:mc26.2-0.8.9+fabric'
+
+    /* Iris */
     localRuntime 'maven.modrinth:iris:1.11.6+26.3-fabric'
     localRuntime "org.antlr:antlr4-runtime:4.13.1"
     localRuntime "io.github.douira:glsl-transformer:3.0.0-pre3"
@@ -82,11 +83,7 @@ runClient {
         main {
             resources {
                 srcDirs += "../common/src/main/resources"
-//                srcDirs += "../common_legacy_mod_compat/src/main/resources"
             }
         }
-    }
-    if (vk_debug == 'true') {
-        args += '--vulkanValidation'
     }
 }

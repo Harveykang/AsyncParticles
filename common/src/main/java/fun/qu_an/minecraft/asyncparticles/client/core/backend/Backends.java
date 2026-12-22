@@ -5,10 +5,12 @@ import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.frontend.FrontendGpuDevice;
-import fun.qu_an.minecraft.asyncparticles.client.util.MemStackUtil;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormShader;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleTransformFeedbackShader;
-import org.lwjgl.opengl.GL;
+import fun.qu_an.minecraft.asyncparticles.client.util.MemStackUtil;
 import org.lwjgl.opengl.GL11C;
+import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK10;
@@ -126,8 +128,11 @@ public class Backends {
 	}
 
 	public static void init() {
-		if (isGl()) {
+		if (isGl() && glTf.isSupported()) {
 			ParticleTransformFeedbackShader.init();
+			if (ParticleStormEarlyCompat.AVAILABLE) {
+				ParticleStormShader.init();
+			}
 		}
 	}
 

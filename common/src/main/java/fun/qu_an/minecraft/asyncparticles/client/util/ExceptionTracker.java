@@ -25,18 +25,19 @@ public class ExceptionTracker<T> {
 	}
 
 	/**
-	 * @return true if the exception rate exceeds the threshold for the given object and indexType of exception
+	 * @return true if the exception rate exceeds the threshold for the given object and type of exception
 	 * @apiNote MUST pay attention to memory leak, cause the obj will be KEPT IN MEMORY
 	 */
 	public boolean addException(T obj, Throwable t) {
 		Throwable rootCause = ExceptionUtil.getRootCause(t);
-		return exceptions
+		ExceptionQueue queue = exceptions
 			.computeIfAbsent(obj, k -> new ConcurrentHashMap<>())
 			.computeIfAbsent(rootCause.getClass(), k -> {
 				LOGGER.warn("Captured exception for <{}>:{}: (Note: If you encountered a crash, this exception is likely not the cause, please check the crash report for details)", obj, obj.getClass(), t); // Print the exception once.
 				return new ExceptionQueue();
-			})
-			.push();
+			});
+		int windowMillis = duration.getAsInt();
+		return queue.push(windowMillis, failurePerSecThreshold.getAsInt() * (windowMillis * 0.001));
 	}
 
 	public String toString() {
@@ -47,22 +48,24 @@ public class ExceptionTracker<T> {
 			   '}';
 	}
 
-	private class ExceptionQueue {
+	public static class ExceptionQueue {
 		private final LongPriorityQueue queue = new LongArrayFIFOQueue();
 
-		public synchronized boolean push() {
+		public synchronized boolean push(int windowMillis, double failureThreshold) {
 			long time = System.currentTimeMillis();
-			LongPriorityQueue queue = this.queue;
-			int size = queue.size();
-			while (size-- > 0 && time - queue.firstLong() > duration.getAsInt()) {
+			while (!queue.isEmpty() && time - queue.firstLong() > windowMillis) {
 				queue.dequeueLong();
 			}
 			queue.enqueue(time);
-			boolean b = queue.size() / (duration.getAsInt() * 0.001) >= failurePerSecThreshold.getAsInt();
-			if (b) {
-				queue.clear();
+			if (queue.size() < failureThreshold) {
+				return false;
 			}
-			return b;
+			queue.clear();
+			return true;
+		}
+
+		public synchronized void clear() {
+			queue.clear();
 		}
 
 		public String toString() {

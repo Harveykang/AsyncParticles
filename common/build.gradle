@@ -6,24 +6,7 @@ loom {
     accessWidenerPath = file('src/main/resources/asyncparticles-common.accesswidener')
 }
 
-repositories {
-    exclusiveContent {
-        forRepository {
-            maven {
-                url = 'https://maven.gegy.dev'
-                metadataSources { artifact() }
-            }
-        }
-        filter { includeGroup 'dev.lambdaurora.lambdynamiclights' }
-    }
-}
-
 dependencies {
-    /* LambDynamicLights */
-    compileOnly 'dev.lambdaurora.lambdynamiclights:lambdynamiclights-runtime:4.13.0+26.3@jar'
-    compileOnly 'dev.lambdaurora.lambdynamiclights:lambdynamiclights-api:4.13.0+26.3@jar'
-    compileOnly 'dev.yumi.mc.core:yumi-mc-foundation:1.1.3+26.2@jar'
-
     // We depend on Fabric Loader here to use the Fabric @Environment annotations,
     // which get remapped to the correct annotations on each platform.
     // Do NOT use other classes from Fabric Loader.
@@ -32,23 +15,38 @@ dependencies {
 
     implementation "net.fabricmc:fabric-loader:$rootProject.fabric_loader_version"
     compileOnly "net.fabricmc.fabric-api:fabric-api:$rootProject.fabric_api_version"
-//    compileOnly "org.sinytra:connector:2.0.0-beta.7+1.21.1"
+
+    /* APIs */
     compileOnly("me.shedaniel.cloth:cloth-config:26.3.158")
 
     /* Performance */
+    compileOnly 'io.github.axalotldev:async-api:1.0.6'
     compileOnly "maven.modrinth:sodium:mc26.3-0.9.2-fabric"
-    compileOnly 'maven.modrinth:iris:1.11.6+26.3-fabric'
     compileOnly 'maven.modrinth:sodium-extra:mc26.2-0.8.9+fabric'
 
-//    /* Particle Rain */
-    compileOnly "maven.modrinth:particle-rain:v4.0.1+26.2-fabric"
+    /* Iris */
+    compileOnly 'maven.modrinth:iris:1.11.6+26.3-fabric'
+
+    /* LambDynamicLights */
+    compileOnly 'dev.lambdaurora.lambdynamiclights:lambdynamiclights-runtime:4.13.0+26.3@jar'
+    compileOnly 'dev.lambdaurora.lambdynamiclights:lambdynamiclights-api:4.13.0+26.3@jar'
+    compileOnly 'dev.yumi.mc.core:yumi-mc-foundation:1.1.3+26.2@jar'
+
+    /* Particle Rain */
+    compileOnly "maven.modrinth:particle-rain:v4.0.5+26.3-fabric"
 
     /* Particle Core */
     compileOnly "maven.modrinth:particle-core:0.3.3+fix1+26.2"
     compileOnly("me.fallenbreath:conditional-mixin-fabric:0.6.4")
 
+    /* Polytone */
+    compileOnly 'maven.modrinth:polytone:uZtp0rQ5'
+
     /* A Good Place */
     compileOnly "maven.modrinth:a-good-place:26.3-1.3.9"
+
+    /* Immersive Portals */
+    compileOnly 'maven.modrinth:immersive-portals-updated:E23uK0aQ'
 
     /* Cosy Critters */
     compileOnly "maven.modrinth:cosy-critters:v0.3.3+26.2-fabric"
@@ -58,23 +56,9 @@ dependencies {
 
     /* Particle Tweaks */
     compileOnly "maven.modrinth:particle-tweaks:3.1-mc26.3-fabric"
-}
 
-tasks.register('compileSpirv', Exec) {
-    def shaderSrc = file('src/main/resources/assets/asyncparticles/particle_gpu_acceleration/vk_particle_compute.comp')
-    def spvOutDir = layout.buildDirectory.dir('resources/main/assets/asyncparticles/particle_gpu_acceleration/').get().asFile
-    inputs.file shaderSrc
-
-    def dest = new File(spvOutDir, 'vk_particle_compute.spv')
-    dest.delete()
-    outputs.file dest
-    commandLine rootProject.glsl_validator,
-            '-V', '-S', 'comp', '--target-env', 'vulkan1.0',
-            shaderSrc.absolutePath, '-o', dest.absolutePath
-}
-
-processResources {
-    dependsOn compileSpirv
+    /* Particle Storm */
+    compileOnly("org.mesdag:ParticleStorm-fabric-26.2:1.4.4") { transitive = false }
 }
 
 jar {

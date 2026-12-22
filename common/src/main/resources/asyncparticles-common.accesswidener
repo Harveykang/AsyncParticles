@@ -14,6 +14,7 @@ accessible field net/minecraft/client/sounds/SoundEngine loaded Z
 accessible field net/minecraft/util/thread/BlockableEventLoop pendingRunnables Ljava/util/Queue;
 mutable field net/minecraft/client/particle/ParticleGroup particles Ljava/util/Queue;
 accessible class net/minecraft/client/renderer/feature/QuadParticleFeatureRenderer$PreparedGroup
+accessible method net/minecraft/client/renderer/feature/QuadParticleFeatureRenderer getOitPipeline (Lnet/minecraft/client/renderer/oit/OitStage;Lnet/minecraft/client/particle/SingleQuadParticle$Layer;)Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;
 accessible field net/minecraft/client/renderer/culling/Frustum intersection Lorg/joml/FrustumIntersection;
 accessible field net/minecraft/client/particle/ParticleGroup particles Ljava/util/Queue;
 accessible class net/minecraft/client/particle/FireworkParticles$SparkParticle
