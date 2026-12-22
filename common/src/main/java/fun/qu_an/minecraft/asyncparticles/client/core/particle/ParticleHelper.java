@@ -71,7 +71,7 @@ public class ParticleHelper {
 		if (ModListHelper.A_GOOD_PLACE_LOADED) {
 			AGoodPlaceCompat.onParticleEngineClear();
 		}
-		if (PolytoneEarlyCompat.AVAILABLE) {
+		if (PolytoneEarlyCompat.SUPPORTED) {
 			PolytoneCompat.onParticleEngineClear();
 		}
 	}

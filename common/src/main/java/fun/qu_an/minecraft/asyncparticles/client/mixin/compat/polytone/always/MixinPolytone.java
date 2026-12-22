@@ -1,4 +1,4 @@
-package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.polytone;
+package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.polytone.always;
 
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.LevelBundle;

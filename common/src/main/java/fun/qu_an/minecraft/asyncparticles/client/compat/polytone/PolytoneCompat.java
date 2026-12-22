@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public class PolytoneCompat {
 	@SuppressWarnings("Convert2MethodRef")
-	public static final ParticleThreadLocal<BlockState> SPAWN_STATE = PolytoneEarlyCompat.AVAILABLE ? ParticleThreadLocal.withInitial(
+	public static final ParticleThreadLocal<BlockState> SPAWN_STATE = PolytoneEarlyCompat.SUPPORTED ? ParticleThreadLocal.withInitial(
 		ThreadUtil::isOnMainThread, () -> Blocks.AIR.defaultBlockState()) : null;
 
 	public static void awaitTicks() {
@@ -33,8 +33,10 @@ public class PolytoneCompat {
 	}
 
 	public static void onParticleEngineClear() {
-		PolytoneAsyncParticleHandler.awaitTicks();
-		AccessorPolytoneAsyncParticleHandler.getPENDING().clear();
+		if (PolytoneEarlyCompat.AVAILABLE) {
+			PolytoneAsyncParticleHandler.awaitTicks();
+			AccessorPolytoneAsyncParticleHandler.getPENDING().clear();
+		}
 		SPAWN_STATE.set(Blocks.AIR.defaultBlockState());
 	}
 
@@ -42,7 +44,6 @@ public class PolytoneCompat {
 		if (!PolytoneEarlyCompat.AVAILABLE) {
 			return FallbackParticle.TYPE != null && FallbackParticle.TYPE.isInstance(particle);
 		}
-		// FIXME: Synchronous spawn init can race an earlier worker tick on the same type's expression variables.
 		return particle instanceof PolytoneParticleAddon polytone
 			&& (!ConfigHelper.isPolytoneAsyncTick()
 			|| (ConfigHelper.isPolytoneGpuOnlyAsyncTick() && !polytone.asyncparticles$canRenderFast()));

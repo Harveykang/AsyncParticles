@@ -76,9 +76,7 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 
 	@Override
 	public void configureVkShaderStage(VkPipelineShaderStageCreateInfo stage, MemoryStack stack) {
-		if (ImmPtlEarlyCompat.AVAILABLE) {
-			ImmPtlParticlePipeline.enablePortalClipping(stage, stack);
-		}
+		IVkParticlePipeline.configureVkShaderStage(stage, stack, ImmPtlEarlyCompat.AVAILABLE);
 	}
 
 	@Override

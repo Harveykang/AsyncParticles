@@ -360,6 +360,7 @@ public class AsyncParticlesConfig {
 				syncParticleClasses.add("com.goby56.wakes.particle.custom.SplashPlaneParticle");
 				syncParticleClasses.add("com.leclowndu93150.wakes.particle.custom.SplashPlaneParticle");
 				syncParticleClasses.add("com.endertech.minecraft.mods.adchimneys.particles.ModernSmokeParticle$Instance");
+			syncParticleClasses.add("net.magister.liberanimalium.render.gpu.GpuParticles$Anchor");
 			}
 
 			private void flat() {
@@ -393,7 +394,7 @@ public class AsyncParticlesConfig {
 			private Rendering() {
 			}
 
-			ParticleCullingMode particleCulling = ParticleCullingMode.SPHERE;
+			ParticleCullingMode particleCulling = ParticleCullingMode.AABB;
 			boolean gpuAcceleration = Backends.supportsGpuAcceleration();
 			boolean appendNewParticlesToRenderer = true;
 			boolean shrinkGpuParticleBuffers = true;
@@ -403,7 +404,7 @@ public class AsyncParticlesConfig {
 			boolean cullWeathers = !CONFLUENCE_LOADED;
 
 			private void flat() {
-				rendering$particleCulling = requireNonNullElse(particleCulling, ParticleCullingMode.SPHERE);
+				rendering$particleCulling = requireNonNullElse(particleCulling, ParticleCullingMode.AABB);
 				rendering$gpuAcceleration = gpuAcceleration && Backends.supportsGpuAcceleration();
 				rendering$appendNewParticlesToRenderer = appendNewParticlesToRenderer;
 				rendering$shrinkGpuParticleBuffers = shrinkGpuParticleBuffers;

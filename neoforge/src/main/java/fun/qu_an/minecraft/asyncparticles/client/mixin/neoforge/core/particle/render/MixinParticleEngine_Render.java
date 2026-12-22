@@ -104,14 +104,11 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 			}
 			profiler.push("render_particles");
 			Collection<? extends Particle> syncParticles;
-			ParticleCullingMode realCullMode;
 			Tesselator toBegin;
 			if (!hasCpu) {
 				syncParticles = null;
 				toBegin = FakeTesselator.INSTANCE;
-				realCullMode = null;
 			} else { // With this check we behave like vanilla if this method is called from other mod.
-				realCullMode = particleCullingMode;
 				syncParticles = queue;
 				toBegin = Tesselator.getInstance();
 			}
@@ -135,11 +132,12 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 					}
 					float f3;
 					ParticleAddon particleAddon = (ParticleAddon) particle;
-					switch (realCullMode) {
+					switch (particleCullingMode) {
 						case AABB -> {
 							f3 = particleAddon.asyncparticles$isTicked() ? f : f2;
+							// Particle.getRenderBoundingBox is a Mixin target.
 							if (particleAddon.asyncparticles$shouldCull() &&
-								!FrustumUtil.isVisible(frustum, particleAddon.getRenderBoundingBox(f3))) {
+								!FrustumUtil.isVisible(frustum, particle.getRenderBoundingBox(f3))) {
 								continue;
 							}
 						}

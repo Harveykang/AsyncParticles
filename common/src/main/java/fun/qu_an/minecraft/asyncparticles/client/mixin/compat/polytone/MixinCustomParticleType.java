@@ -8,7 +8,6 @@ import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneParticl
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
-import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.mehvahdjukaar.polytone.content.particle.custom.*;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
@@ -62,11 +61,7 @@ public abstract class MixinCustomParticleType implements PolytoneParticleTypeAdd
 	private Object initParticlesAsync(Object offThread,
 									  @SuppressWarnings("UnresolvedLocalCapture")
 									  @Local(ordinal = 0) CustomParticleInstance particle) {
-		// Polytone's pending list is main-thread-only; off-thread creation can initialize in place.
-		if (!ThreadUtil.isOnMainThread()) {
-			return false;
-		}
-		if (!ConfigHelper.isPolytoneAsyncTick()) {
+		if (offThread == Boolean.FALSE || !ConfigHelper.isPolytoneAsyncTick()) {
 			return offThread;
 		}
 		if (ConfigHelper.isGpuOnlyAsyncParticleTick() || ConfigHelper.isPolytoneGpuOnlyAsyncTick()) {
@@ -79,7 +74,11 @@ public abstract class MixinCustomParticleType implements PolytoneParticleTypeAdd
 		return !AsyncTickBehavior.getInstance().shouldSyncRenderType(particle.getRenderType().getClass());
 	}
 
-	@ModifyReceiver(method = "createParticle", remap = true, at = @At(value = "INVOKE", remap = false,
+	/**
+	 * Polytone 5.1.0–5.3.8.
+	 * @see MixinExclusionGrid#selectExclusionQueue
+	 */
+	@ModifyReceiver(method = "createParticle", remap = true, require = 0, expect = 0, at = @At(value = "INVOKE", remap = false,
 		target = "Ljava/util/Map;get(Ljava/lang/Object;)Ljava/lang/Object;"))
 	private Map<?, ?> selectExclusionQueue(Map<?, ?> queues, Object layer, @Local CustomParticleInstance particle) {
 		if (ConfigHelper.isPolytoneGpuRendering() && ((PolytoneParticleAddon) particle).asyncparticles$canRenderFast()) {

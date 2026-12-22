@@ -1,6 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals;
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.*;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleTransformFeedbackShader;
@@ -47,15 +48,8 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 		Vec3 n = clippingPlane.normal();
 		Vec3 p = clippingPlane.pos();
 		double w = (origin.x - p.x) * n.x + (origin.y - p.y) * n.y + (origin.z - p.z) * n.z
-			+ (ImmPtlEarlyCompat.UPDATED && FrontClipping.isClippingEnabled ? 0.5 : -0.5);
+			+ (ModListHelper.IMMERSIVE_PORTALS_UPDATED_LOADED && FrontClipping.isClippingEnabled ? 0.5 : -0.5);
 		return equation.set((float) n.x, (float) n.y, (float) n.z, (float) w);
-	}
-
-	public static void enablePortalClipping(VkPipelineShaderStageCreateInfo stage, MemoryStack stack) {
-		VkSpecializationMapEntry.Buffer entry = VkSpecializationMapEntry.calloc(1, stack)
-			.constantID(0).size(Integer.BYTES); // PORTAL_CLIPPING
-		stage.pSpecializationInfo(VkSpecializationInfo.calloc(stack).pMapEntries(entry)
-			.pData(stack.malloc(Integer.BYTES).putInt(0, VK10.VK_TRUE)));
 	}
 
 	@Override
@@ -120,7 +114,7 @@ public class ImmPtlParticlePipeline implements IGlParticlePipeline<ImmPtlParticl
 
 	@Override
 	public void configureVkShaderStage(VkPipelineShaderStageCreateInfo stage, MemoryStack stack) {
-		enablePortalClipping(stage, stack);
+		IVkParticlePipeline.configureVkShaderStage(stage, stack, true);
 	}
 
 	@Override

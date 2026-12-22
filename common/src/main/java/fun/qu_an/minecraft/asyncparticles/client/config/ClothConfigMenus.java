@@ -504,18 +504,19 @@ class ClothConfigMenus {
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.polytone.mixin"),
 				displayMixinConfig.isPolytoneMixinEnabled())
 			.setDefaultValue(defaultMixinConfig.isPolytoneMixinEnabled())
-			.setTooltip(compatMixinTooltip("polytone", "Polytone", PolytoneEarlyCompat.isSupportedVersion()))
+			.setTooltip(compatMixinTooltip("polytone", "Polytone", PolytoneEarlyCompat.SUPPORTED,
+				PolytoneEarlyCompat.MIN_VERSION, PolytoneEarlyCompat.MAX_TESTED_VERSION))
 			.setSaveConsumer(displayMixinConfig::setPolytoneMixinEnabled)
 			.requireRestart()
 			.build(), originalMixinConfig.isPolytoneMixinEnabled());
-		polytoneMixin.setRequirement(() -> PolytoneEarlyCompat.isSupportedVersion() || polytoneMixin.getValue());
+		polytoneMixin.setRequirement(() -> PolytoneEarlyCompat.SUPPORTED || polytoneMixin.getValue());
 		AbstractConfigListEntry<Boolean> polytoneAsyncTick = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.polytone.asyncTick"),
 				displayConfig.polytone.asyncTick)
 			.setDefaultValue(defaultConfig.polytone.asyncTick)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.polytone.asyncTick.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.polytone.asyncTick = newValue)
-			.setRequirement(() -> PolytoneEarlyCompat.isSupportedVersion() && polytoneMixin.getValue())
+			.setRequirement(() -> PolytoneEarlyCompat.SUPPORTED && polytoneMixin.getValue())
 			.build(), originalConfig.polytone.asyncTick);
 		AbstractConfigListEntry<Boolean> polytoneGpuRendering = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.polytone.gpuRendering"),
@@ -523,7 +524,7 @@ class ClothConfigMenus {
 			.setDefaultValue(defaultConfig.polytone.gpuRendering)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.polytone.gpuRendering.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.polytone.gpuRendering = newValue)
-			.setRequirement(() -> PolytoneEarlyCompat.isSupportedVersion() && polytoneMixin.getValue() && polytoneAsyncTick.getValue()
+			.setRequirement(() -> PolytoneEarlyCompat.SUPPORTED && polytoneMixin.getValue() && polytoneAsyncTick.getValue()
 				&& Backends.supportsGpuAcceleration())
 			.build(), originalConfig.polytone.gpuRendering);
 		AbstractConfigListEntry<Boolean> polytoneGpuOnlyAsyncTick = modifyOriginal(entryBuilder
@@ -532,7 +533,7 @@ class ClothConfigMenus {
 			.setDefaultValue(defaultConfig.polytone.gpuOnlyAsyncTick)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.polytone.gpuOnlyAsyncTick.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.polytone.gpuOnlyAsyncTick = newValue)
-			.setRequirement(() -> PolytoneEarlyCompat.isSupportedVersion() && polytoneMixin.getValue()
+			.setRequirement(() -> PolytoneEarlyCompat.SUPPORTED && polytoneMixin.getValue()
 				&& polytoneAsyncTick.getValue() && polytoneGpuRendering.getValue() && Backends.supportsGpuAcceleration())
 			.build(), originalConfig.polytone.gpuOnlyAsyncTick);
 		polytoneEntries.add(polytoneMixin);
@@ -546,7 +547,8 @@ class ClothConfigMenus {
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.particlestorm.mixin"),
 				displayMixinConfig.isParticleStormMixinEnabled())
 			.setDefaultValue(defaultMixinConfig.isParticleStormMixinEnabled())
-			.setTooltip(compatMixinTooltip("particlestorm", "ParticleStorm", ParticleStormEarlyCompat.SUPPORTED))
+			.setTooltip(compatMixinTooltip("particlestorm", "ParticleStorm", ParticleStormEarlyCompat.SUPPORTED,
+				ParticleStormEarlyCompat.MIN_VERSION, ParticleStormEarlyCompat.MAX_TESTED_VERSION))
 			.setSaveConsumer(displayMixinConfig::setParticleStormMixinEnabled)
 			.requireRestart()
 			.build(), originalMixinConfig.isParticleStormMixinEnabled());
@@ -575,18 +577,19 @@ class ClothConfigMenus {
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.opallight.mixin"),
 				displayMixinConfig.isOpalLightMixinEnabled())
 			.setDefaultValue(defaultMixinConfig.isOpalLightMixinEnabled())
-			.setTooltip(compatMixinTooltip("opallight", "OpalLight", OpalLightEarlyCompat.isSupportedVersion()))
+			.setTooltip(compatMixinTooltip("opallight", "OpalLight", OpalLightEarlyCompat.SUPPORTED,
+				OpalLightEarlyCompat.MIN_VERSION, OpalLightEarlyCompat.MAX_TESTED_VERSION))
 			.setSaveConsumer(displayMixinConfig::setOpalLightMixinEnabled)
 			.requireRestart()
 			.build(), originalMixinConfig.isOpalLightMixinEnabled());
-		opalLightMixin.setRequirement(() -> OpalLightEarlyCompat.isSupportedVersion() || opalLightMixin.getValue());
+		opalLightMixin.setRequirement(() -> OpalLightEarlyCompat.SUPPORTED || opalLightMixin.getValue());
 		AbstractConfigListEntry<Boolean> opalLightGpuRenderingCompatibility = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.opallight.gpuRenderingCompatibility"),
 				displayConfig.opalLight.gpuRenderingCompatibility)
 			.setDefaultValue(defaultConfig.opalLight.gpuRenderingCompatibility)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.opallight.gpuRenderingCompatibility.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.opalLight.gpuRenderingCompatibility = newValue)
-			.setRequirement(() -> OpalLightEarlyCompat.isSupportedVersion() && opalLightMixin.getValue() && Backends.supportsGpuAcceleration())
+			.setRequirement(() -> OpalLightEarlyCompat.SUPPORTED && opalLightMixin.getValue() && Backends.supportsGpuAcceleration())
 			.build(), originalConfig.opalLight.gpuRenderingCompatibility);
 		AbstractConfigListEntry<Boolean> opalLightDestructionColorPrediction = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.opallight.destructionColorPrediction"),
@@ -594,7 +597,7 @@ class ClothConfigMenus {
 			.setDefaultValue(defaultConfig.opalLight.destructionColorPrediction)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.opallight.destructionColorPrediction.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.opalLight.destructionColorPrediction = newValue)
-			.setRequirement(() -> OpalLightEarlyCompat.isSupportedVersion() && opalLightMixin.getValue() && opalLightGpuRenderingCompatibility.getValue()
+			.setRequirement(() -> OpalLightEarlyCompat.SUPPORTED && opalLightMixin.getValue() && opalLightGpuRenderingCompatibility.getValue()
 				&& Backends.supportsGpuAcceleration())
 			.build(), originalConfig.opalLight.destructionColorPrediction);
 		opalLightEntries.add(opalLightMixin);
@@ -678,6 +681,7 @@ class ClothConfigMenus {
 						IMMERSIVE_PORTALS_LOADED ? "Immersive Portals" : null,
 						POLYTONE_LOADED ? "Polytone" : null,
 						SPAWN_LOADED ? "Spawn" : null,
+						FALLING_LEAVES_LOADED ? "Falling Leaves" : null,
 						SUBTLE_EFFECTS_LOADED ? "Subtle Effects" : null
 					);
 				} else {
@@ -837,15 +841,18 @@ class ClothConfigMenus {
 		return entry;
 	}
 
-	private static Component[] compatMixinTooltip(String modId, String modName, boolean supported) {
+	private static Component[] compatMixinTooltip(String modId, String modName, boolean supported,
+	                                              String minVersion, String maxTestedVersion) {
 		MutableComponent description = Component.translatable("config.asyncparticles.mod-compat." + modId + ".mixin.tooltip");
+		Component versions = Component.translatable("config.asyncparticles.mod-compat.targetVersions", minVersion, maxTestedVersion)
+			.withStyle(ChatFormatting.YELLOW);
 		if (supported) {
-			return new Component[]{Component.translatable("text.cloth-config.restart_required").withStyle(ChatFormatting.DARK_RED), description};
+			return new Component[]{Component.translatable("text.cloth-config.restart_required").withStyle(ChatFormatting.DARK_RED), description, versions};
 		}
 		MutableComponent reason = isModLoaded(modId)
 			? Component.translatable("config.asyncparticles.incompatibility", modName + " v" + versionToString(modId))
 			: Component.translatable("config.asyncparticles.modNotInstalled", modName);
-		return new Component[]{description.withStyle(ChatFormatting.STRIKETHROUGH), reason.withStyle(ChatFormatting.YELLOW)};
+		return new Component[]{description.withStyle(ChatFormatting.STRIKETHROUGH), reason.withStyle(ChatFormatting.YELLOW), versions};
 	}
 
 	private static Component formatModNames(Object... modNames) {

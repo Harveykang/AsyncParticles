@@ -13,9 +13,7 @@ import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -110,19 +108,6 @@ public abstract class MixinCustomParticleInstance extends TextureSheetParticle i
 			(int) (bCol * 255.0f) & 255,
 			(int) (gCol * 255.0f) & 255,
 			(int) (rCol * 255.0f) & 255);
-	}
-
-	@ModifyExpressionValue(method = "<init>", at = @At(value = "FIELD",
-		target = "Lnet/mehvahdjukaar/polytone/content/particle/custom/CustomParticleInstance;STATE_HACK:Lnet/minecraft/world/level/block/state/BlockState;",
-		opcode = Opcodes.GETSTATIC))
-	private BlockState getSpawnState(BlockState original) {
-		return PolytoneCompat.SPAWN_STATE.get();
-	}
-
-	@Inject(method = "setStateHack", at = @At("HEAD"), cancellable = true, remap = false)
-	private static void setSpawnState(BlockState state, CallbackInfo ci) {
-		PolytoneCompat.SPAWN_STATE.set(state);
-		ci.cancel();
 	}
 
 	@Inject(method = "<init>", at = @At("RETURN"))
