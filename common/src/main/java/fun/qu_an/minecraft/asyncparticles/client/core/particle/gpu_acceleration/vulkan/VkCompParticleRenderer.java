@@ -1,234 +1,115 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.vulkan;
 
 import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.compat.vulkanmod.RendererAddon;
-import fun.qu_an.minecraft.asyncparticles.client.config.AsyncParticlesConfig;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ComputeResult;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticlePipelines;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IComputeReuseCondition;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticleBatchKey;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticleBatchStrategy;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticleRenderer;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.LayerBatch;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ParticleLayout;
 import fun.qu_an.minecraft.asyncparticles.client.util.MemStackUtil;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
-import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
+import it.unimi.dsi.fastutil.objects.Object2ReferenceOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.world.phys.Vec3;
+import net.vulkanmod.gl.VkGlFramebuffer;
 import net.vulkanmod.render.engine.VkGpuBuffer;
 import net.vulkanmod.vulkan.Renderer;
-import net.vulkanmod.vulkan.Synchronization;
-import net.vulkanmod.vulkan.Vulkan;
 import net.vulkanmod.vulkan.device.DeviceManager;
+import net.vulkanmod.vulkan.framebuffer.RenderPass;
 import net.vulkanmod.vulkan.memory.MemoryManager;
-import net.vulkanmod.vulkan.memory.MemoryTypes;
-import net.vulkanmod.vulkan.memory.buffer.Buffer;
-import org.lwjgl.PointerBuffer;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3fc;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.*;
 
-import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.LongBuffer;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 import static fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticlePipelines.IDENTITY_PARTICLE;
-import static fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticlePipelines.RAW_PARTICLE;
+import static fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.vulkan.VkComputeResources.DESCRIPTOR_SET_LAYOUT_SIZE;
 
-public class VkCompParticleRenderer implements IParticleRenderer {
-	private static final int WORKGROUP_SIZE = 64;
+public class VkCompParticleRenderer<C> implements IParticleRenderer {
+	public static final int WORKGROUP_SIZE = 64;
 	private static final int GROUP_RECORD_INTS = 3;
-	private static final int DESCRIPTOR_SET_LAYOUT_SIZE = 3;
 	private static final int SOURCE_SLOT_COUNT = 3;
-	private static final long GPU_WAIT_TIMEOUT_NS = 5_000_000_000L;
+	private static final int GPU_WAIT_LIMIT_SECONDS = 60;
+	private static final long GPU_WAIT_TIMEOUT_NS = TimeUnit.SECONDS.toNanos(GPU_WAIT_LIMIT_SECONDS);
 
 	// VK backend
+	private final Renderer vkBackend;
 	private final VkDevice device;
+	private final IVkParticlePipeline<C> particlePipeline;
+	private final C renderContext;
+	private final IParticleBatchStrategy batchStrategy = IParticleBatchStrategy.create();
+	private VertexFormat inputFormat;
 
 	// source buffers (pooled, persistently mapped)
-	private final SourceSlot[] sourceSlots = new SourceSlot[SOURCE_SLOT_COUNT];
+	@SuppressWarnings("unchecked")
+	private final SourceSlot[] sourceSlots = (SourceSlot[]) new VkCompParticleRenderer<?>.SourceSlot[SOURCE_SLOT_COUNT];
 	private ByteBuffer mappedBuffer;
 	private int processingSrcIdx;
 	private int renderSrcIdx = -1;
 	private long sourceGenerationCounter;
 
 	// particle state
-	private int particleLimit;
+	private int capacity;
 	private final List<SingleQuadParticle> pendingAppends = new ReferenceArrayList<>();
 
 	// compute pipeline
-	private SubmitSlot[] submitSlots;
+	@SuppressWarnings("unchecked")
+	private final SubmitSlot[] submitSlots = (SubmitSlot[]) new VkCompParticleRenderer<?>.SubmitSlot[Renderer.getFramesNum()];
 	private int renderSubmitIdx = -1;
-	private long pipelineLayout;
-	private long pipeline;
-	private long descriptorSetLayout;
-	private long descriptorPool;
+	private final VkComputeResources resources;
 
 	// multi-draw / compute result
-	private boolean computed;
+	private IComputeReuseCondition reuseCondition;
 
-	public VkCompParticleRenderer(int particleLimit) {
-		this.particleLimit = particleLimit;
+	public VkCompParticleRenderer(int capacity, IVkParticlePipeline<C> particlePipeline) {
+		this.particlePipeline = particlePipeline;
+		this.inputFormat = particlePipeline.getInputFormat();
+		this.renderContext = particlePipeline.createContext();
+		this.capacity = capacity;
+		vkBackend = Renderer.getInstance();
 		device = DeviceManager.vkDevice;
-		for (int i = 0; i < SOURCE_SLOT_COUNT; i++) {
+		for (int i = 0; i < sourceSlots.length; i++) {
 			sourceSlots[i] = new SourceSlot();
 		}
-		submitSlots = new SubmitSlot[Renderer.getFramesNum()];
 		for (int i = 0; i < submitSlots.length; i++) {
 			submitSlots[i] = new SubmitSlot();
 		}
 
-		int raw = 2 * Math.max(particleLimit, AsyncParticlesConfig.MIN_PARTICLE_LIMIT) * RAW_PARTICLE.getVertexSize();
-		createSourceBuffers(raw);
-
-		int proceed = 4 * particleLimit * IDENTITY_PARTICLE.getVertexSize();
-		createTargetBuffers(proceed);
-		createIndirectionBuffers(particleLimit * 4);
-
-		createComputePipeline();
-		createCommandResources();
-	}
-
-	/* buffer creation */
-
-	private void createSourceBuffers(int size) {
-		for (SourceSlot sourceSlot : sourceSlots) {
-			sourceSlot.createBuffer(size);
-		}
-	}
-
-	private void createSubmitSlots(int size, int particleLimit) {
-		submitSlots = new SubmitSlot[Renderer.getFramesNum()];
-		for (int i = 0; i < submitSlots.length; i++) {
-			submitSlots[i] = new SubmitSlot();
-		}
-		createTargetBuffers(size);
-		createIndirectionBuffers(particleLimit * 4);
-		createCommandResources();
-	}
-
-	private void createTargetBuffers(int size) {
-		for (SubmitSlot submitSlot : submitSlots) {
-			submitSlot.createTargetBuffer(size);
-		}
-	}
-
-	private void createIndirectionBuffers(int size) {
-		for (SubmitSlot slot : submitSlots) {
-			slot.createIndirectionBuffer(size);
-		}
-	}
-
-	private int findMemType(int typeFilter, int props) {
 		try (MemoryStack stack = MemStackUtil.stackPush()) {
-			VkPhysicalDeviceMemoryProperties mp = VkPhysicalDeviceMemoryProperties.malloc(stack);
-			VK10.vkGetPhysicalDeviceMemoryProperties(device.getPhysicalDevice(), mp);
-			for (int i = 0; i < mp.memoryTypeCount(); i++) {
-				if ((typeFilter & (1 << i)) != 0 && (mp.memoryTypes(i).propertyFlags() & props) == props) {
-					return i;
+			LongBuffer descriptorSets = stack.mallocLong(submitSlots.length);
+			resources = new VkComputeResources(device, particlePipeline, descriptorSets);
+			try {
+				for (SourceSlot slot : sourceSlots) {
+					slot.init(capacity);
 				}
+				for (int i = 0; i < submitSlots.length; i++) {
+					submitSlots[i].init(capacity, descriptorSets.get(i));
+				}
+			} catch (Throwable e) {
+				destroyResources();
+				throw e;
 			}
 		}
-		throw new RuntimeException("No suitable Vulkan memory type");
-	}
-
-	/* pipeline */
-
-	private void createComputePipeline() {
-		try (MemoryStack stack = MemStackUtil.stackPush()) {
-			VkDescriptorSetLayoutBinding.Buffer b = VkDescriptorSetLayoutBinding.calloc(DESCRIPTOR_SET_LAYOUT_SIZE, stack);
-			for (int i = 0; i < DESCRIPTOR_SET_LAYOUT_SIZE; i++) {
-				b.get(i).binding(i).descriptorType(VK10.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(1).stageFlags(VK10.VK_SHADER_STAGE_COMPUTE_BIT);
-			}
-
-			VkDescriptorSetLayoutCreateInfo dci = VkDescriptorSetLayoutCreateInfo.calloc(stack)
-				.sType(VK10.VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO)
-				.pBindings(b);
-			LongBuffer pdsl = stack.mallocLong(1);
-			VK10.vkCreateDescriptorSetLayout(device, dci, null, pdsl);
-			descriptorSetLayout = pdsl.get(0);
-
-			VkPushConstantRange.Buffer pcRange = VkPushConstantRange.calloc(1, stack);
-			pcRange.get(0).stageFlags(VK10.VK_SHADER_STAGE_COMPUTE_BIT).offset(0).size(40);
-
-			VkPipelineLayoutCreateInfo plci = VkPipelineLayoutCreateInfo.calloc(stack).sType(VK10.VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO)
-				.pSetLayouts(stack.longs(descriptorSetLayout)).pPushConstantRanges(pcRange);
-			LongBuffer ppl = stack.mallocLong(1);
-			VK10.vkCreatePipelineLayout(device, plci, null, ppl);
-			pipelineLayout = ppl.get(0);
-
-			byte[] spirv = loadSpirv();
-			ByteBuffer spirvBuf = stack.malloc(spirv.length);
-			spirvBuf.put(spirv).flip();
-			VkShaderModuleCreateInfo smci = VkShaderModuleCreateInfo.calloc(stack).sType(VK10.VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO)
-				.pCode(spirvBuf);
-			LongBuffer psm = stack.mallocLong(1);
-			VK10.vkCreateShaderModule(device, smci, null, psm);
-			long sm = psm.get(0);
-
-			VkPipelineShaderStageCreateInfo sci = VkPipelineShaderStageCreateInfo.calloc(stack).sType(VK10.VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO)
-				.stage(VK10.VK_SHADER_STAGE_COMPUTE_BIT).module(sm).pName(stack.UTF8("main"));
-			VkComputePipelineCreateInfo.Buffer cpci = VkComputePipelineCreateInfo.calloc(1, stack).sType(VK10.VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO)
-				.stage(sci).layout(pipelineLayout);
-			LongBuffer pp = stack.mallocLong(1);
-			VK10.vkCreateComputePipelines(device, 0L, cpci, null, pp);
-			pipeline = pp.get(0);
-			VK10.vkDestroyShaderModule(device, sm, null);
-		}
-	}
-
-	private byte[] loadSpirv() {
-		try (InputStream is = getClass().getResourceAsStream("/assets/asyncparticles/particle_gpu_acceleration/vk_particle_compute.spv")) {
-			if (is == null) {
-				throw new RuntimeException("particle_compute.spv not found — compile .comp with: glslc -fshader-stage=compute vk_particle_compute.comp -o particle_compute.spv --target-env=vulkan1.0");
-			}
-			return is.readAllBytes();
-		} catch (Exception e) {
-			throw new RuntimeException("Failed to load SPIR-V", e);
-		}
-	}
-
-	/* command resources */
-
-	private void createCommandResources() {
-		if (descriptorPool != VK10.VK_NULL_HANDLE) {
-			destroyDescriptorResources();
-		}
-		try (MemoryStack stack = MemStackUtil.stackPush()) {
-			VkDescriptorPoolSize.Buffer ps = VkDescriptorPoolSize.calloc(1, stack);
-			ps.get(0).type(VK10.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(DESCRIPTOR_SET_LAYOUT_SIZE * submitSlots.length);
-			VkDescriptorPoolCreateInfo dpci = VkDescriptorPoolCreateInfo.calloc(stack).sType(VK10.VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO)
-				.maxSets(submitSlots.length).pPoolSizes(ps);
-			LongBuffer pdp = stack.mallocLong(1);
-			VK10.vkCreateDescriptorPool(device, dpci, null, pdp);
-			descriptorPool = pdp.get(0);
-
-			LongBuffer layouts = stack.mallocLong(submitSlots.length);
-			for (int i = 0; i < submitSlots.length; i++) {
-				layouts.put(i, descriptorSetLayout);
-			}
-			VkDescriptorSetAllocateInfo ai2 = VkDescriptorSetAllocateInfo.calloc(stack).sType(VK10.VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO)
-				.descriptorPool(descriptorPool).pSetLayouts(layouts);
-			LongBuffer pds2 = stack.mallocLong(submitSlots.length);
-			VK10.vkAllocateDescriptorSets(device, ai2, pds2);
-			for (int i = 0; i < submitSlots.length; i++) {
-				submitSlots[i].descriptorSet = pds2.get(i);
-			}
-		}
-	}
-
-	private void destroyDescriptorResources() {
-		VK10.vkDestroyDescriptorPool(device, descriptorPool, null);
-		descriptorPool = VK10.VK_NULL_HANDLE;
 	}
 
 	@Override
 	public void beginFrame(float deltaPartialTick) {
-		computed = false;
+		reuseCondition = null;
+		if (particlePipeline.updateInputFormat(renderContext)) {
+			reset(true);
+		}
 	}
 
 	@Override
@@ -243,119 +124,108 @@ public class VkCompParticleRenderer implements IParticleRenderer {
 
 	@Override
 	public void prepareBuffer() {
-		mappedBuffer = sourceSlots[processingSrcIdx].mapped.position(0).limit(2 * particleLimit * RAW_PARTICLE.getVertexSize());
+		mappedBuffer = sourceSlots[processingSrcIdx].buffer.mapped().position(0).limit(2 * capacity * inputFormat.getVertexSize());
 	}
 
 	@Override
-	public void flushBufferAndSwap(Vec3 prevGpuCamPos) {
+	public int flushBufferAndSwap(Vec3 prevGpuCamPos) {
 		int pi = processingSrcIdx;
 		SourceSlot source = sourceSlots[pi];
-		int tc = source.tickCount;
-		int ac = Math.min(particleLimit, pendingAppends.size());
+		int tc = isMapped() ? source.tickCount : 0;
+		int ac = Math.min(capacity, pendingAppends.size());
 		if (ac > 0) {
 			if (!isMapped()) {
-				source.camPosition = prevGpuCamPos;
+				source.layerBatches.clear();
+				source.tickCount = 0;
+				source.prepared = false;
+				source.snapshotCamPos = prevGpuCamPos;
 				prepareBuffer();
 			}
-			extractAppendParticles(prevGpuCamPos, pendingAppends, source.layerBatches);
+			extractAppendParticles(source.snapshotCamPos, pendingAppends, source.layerBatches);
 		}
 
 		// Reset for next frame
+		reuseCondition = null;
 		if (tc + ac == 0) {
 			renderSrcIdx = -1;
 		} else {
-			renderSrcIdx = pi;
-			processingSrcIdx = acquireSourceSlot(pi);
+			int next = acquireSourceSlot(pi);
+			if (next != -1) {
+				renderSrcIdx = pi;
+				processingSrcIdx = next;
+			}
 		}
 		mappedBuffer = null;
+		return Math.max(tc, ac);
 	}
 
-	private void extractAppendParticles(Vec3 prevGpuCamPos, List<SingleQuadParticle> pending, List<LayerBatch> batches) {
-		int appendCount = Math.min(particleLimit, pending.size());
-		int vertexSize = GpuParticlePipelines.RAW_PARTICLE.getVertexSize();
-		final double cx = prevGpuCamPos.x;
-		final double cy = prevGpuCamPos.y;
-		final double cz = prevGpuCamPos.z;
-		int pi = processingSrcIdx;
-		SourceSlot sourceSlot = sourceSlots[pi];
-		int offset = particleLimit * vertexSize;
+	private void extractAppendParticles(Vec3 camPos, List<SingleQuadParticle> pending, List<LayerBatch> batches) {
+		int end = pending.size();
+		int appendCount = Math.min(capacity, end);
+		int vertexSize = inputFormat.getVertexSize();
+		int offset = capacity * vertexSize;
 		long bufferAddress = MemoryUtil.memAddress(mappedBuffer) + offset;
 
-		Map<SingleQuadParticle.Layer, List<SingleQuadParticle>> layerMap = new Reference2ReferenceOpenHashMap<>();
-		for (int i = 0; i < appendCount; i++) {
+		Map<IParticleBatchKey, List<SingleQuadParticle>> layerMap = new Object2ReferenceOpenCustomHashMap<>(batches.size(), LayerBatch.KEY_STRATEGY);
+		for (int i = end - appendCount; i < end; i++) {
 			SingleQuadParticle p = pending.get(i);
-			layerMap.computeIfAbsent(((GpuParticleAddon) p).asyncparticles$getLayer(), a -> new ReferenceArrayList<>(appendCount / 2)).add(p);
+			layerMap.computeIfAbsent(batchStrategy.batchKey(p), a -> new ReferenceArrayList<>()).add(p);
 		}
 
 		int baseCount = 0;
 		int baseWrite = 0;
 		try (MemoryStack stack = MemStackUtil.stackPush()) {
 			long address = stack.nmalloc(vertexSize);
-			for (Map.Entry<SingleQuadParticle.Layer, List<SingleQuadParticle>> entry : layerMap.entrySet()) {
+			for (Map.Entry<IParticleBatchKey, List<SingleQuadParticle>> entry : layerMap.entrySet()) {
+				IParticleBatchKey key = entry.getKey();
 				List<SingleQuadParticle> list = entry.getValue();
-				LayerBatch batch = null;
-				for (LayerBatch b : batches) {
-					if (b.layer == entry.getKey()) {
-						batch = b;
-						break;
-					}
-				}
+				LayerBatch batch = LayerBatch.find(batches, key);
 				int layerAppend = list.size();
 				if (batch == null) {
-					batch = new LayerBatch(entry.getKey());
-					batch.tickOffset = sourceSlot.tickCount;
+					batch = new LayerBatch(key);
 					batches.add(batch);
 				}
 				batch.appendOffset = baseCount;
 				batch.appendCount = layerAppend;
-				for (SingleQuadParticle particle : list) {
-					GpuParticleAddon gpuParticle = (GpuParticleAddon) particle;
-
-					// We have done our best to replicate the order in which fields are retrieved
-					// during the original particle rendering, as some mods may depend on this order.
-					MemoryUtil.memPutFloat(address, (float) (gpuParticle.asyncparticles$getXo() - cx));
-					MemoryUtil.memPutFloat(address + 4L, (float) (gpuParticle.asyncparticles$getYo() - cy));
-					MemoryUtil.memPutFloat(address + 8L, (float) (gpuParticle.asyncparticles$getZo() - cz));
-					MemoryUtil.memPutFloat(address + 12L, (float) (gpuParticle.asyncparticles$getX() - cx));
-					MemoryUtil.memPutFloat(address + 16L, (float) (gpuParticle.asyncparticles$getY() - cy));
-					MemoryUtil.memPutFloat(address + 20L, (float) (gpuParticle.asyncparticles$getZ() - cz));
-
-					MemoryUtil.memPutFloat(address + 24L, gpuParticle.asyncparticles$getQuadSize(0f));
-					int oColor = gpuParticle.asyncparticles$getOColor();
-					MemoryUtil.memPutInt(address + 48L, oColor);
-					MemoryUtil.memPutFloat(address + 60L, gpuParticle.asyncparticles$getORoll());
-
-					MemoryUtil.memPutInt(address + 56L, gpuParticle.asyncparticles$getCachedLight());
-
-					MemoryUtil.memPutFloat(address + 32L, gpuParticle.asyncparticles$getU0());
-					MemoryUtil.memPutFloat(address + 36L, gpuParticle.asyncparticles$getV0());
-					MemoryUtil.memPutFloat(address + 40L, gpuParticle.asyncparticles$getU1());
-					MemoryUtil.memPutFloat(address + 44L, gpuParticle.asyncparticles$getV1());
-
-					MemoryUtil.memPutFloat(address + 28L, gpuParticle.asyncparticles$getQuadSize(1f));
-					MemoryUtil.memPutInt(address + 52L, gpuParticle.asyncparticles$getColor(oColor));
-					MemoryUtil.memPutFloat(address + 64L, gpuParticle.asyncparticles$getRoll());
-
-					gpuParticle.asyncparticles$postTick(address);
-
-					MemoryUtil.memCopy(address, bufferAddress + baseWrite, vertexSize);
-					baseWrite += vertexSize;
-				}
+				particlePipeline.extractBatch(renderContext, list, batch, address, bufferAddress + baseWrite, camPos, true);
+				baseWrite += layerAppend * vertexSize;
 				baseCount += layerAppend;
 			}
 		}
 	}
 
 	private int acquireSourceSlot(int idx) {
-		int newIdx = (idx + 1) % SOURCE_SLOT_COUNT;
-		sourceSlots[newIdx].waitReady();
-		return newIdx;
+		int candidate = (idx + 1) % SOURCE_SLOT_COUNT;
+		SourceSlot first = sourceSlots[candidate];
+		if (first.lastSubmitIndex == -1L || VkBackendUtil.awaitSubmitCompletion(vkBackend, first.lastSubmitIndex, 0L)) {
+			first.lastSubmitIndex = -1L;
+			return candidate;
+		}
+		// If the oldest slot is still in use, find a usable slot.
+		for (int offset = 2; offset < SOURCE_SLOT_COUNT; offset++) {
+			int next = (idx + offset) % SOURCE_SLOT_COUNT;
+			if (sourceSlots[next].lastSubmitIndex < sourceSlots[candidate].lastSubmitIndex) {
+				candidate = next;
+			}
+		}
+		SourceSlot oldestSlot = sourceSlots[candidate];
+		if (oldestSlot.lastSubmitIndex == ((RendererAddon) vkBackend).asyncparticles$getActualFrame()) {
+			return -1; // Cannot find a usable slot.
+		}
+		oldestSlot.waitReady();
+		return candidate;
 	}
 
-	private int acquireSubmitSlot(int idx) {
-		int renderSubmitIdx = (idx + 1) % submitSlots.length;
-//		submitSlots[renderSubmitIdx].waitReady();
-		return renderSubmitIdx;
+	@Nullable
+	private SubmitSlot acquireSubmitSlot(SourceSlot source) {
+		// Reusing the same snapshot only needs a GPU barrier in dispatch(). CPU writes wait in prepare().
+		int next = (renderSubmitIdx + 1) % submitSlots.length;
+		SubmitSlot slot = submitSlots[next];
+		if (slot.lastSubmitIndex == ((RendererAddon) vkBackend).asyncparticles$getActualFrame() && !slot.isPreparedFor(source)) {
+			return null;
+		}
+		renderSubmitIdx = next;
+		return slot;
 	}
 
 	@Override
@@ -363,17 +233,12 @@ public class VkCompParticleRenderer implements IParticleRenderer {
 		if (!isMapped()) {
 			throw new IllegalStateException("Mapped buffer is null!");
 		}
-		int pi = processingSrcIdx;
-		SourceSlot source = sourceSlots[pi];
+		SourceSlot source = sourceSlots[processingSrcIdx];
 		source.prepared = false;
-		source.camPosition = camPos;
+		source.snapshotCamPos = camPos;
 
-		final double cx = camPos.x;
-		final double cy = camPos.y;
-		final double cz = camPos.z;
-		final long bufferAddress = MemoryUtil.memAddress(mappedBuffer);
-		final int vertexSize = RAW_PARTICLE.getVertexSize();
-
+		long bufferAddress = MemoryUtil.memAddress(mappedBuffer);
+		int vertexSize = inputFormat.getVertexSize();
 		List<LayerBatch> batches = source.layerBatches;
 		batches.clear();
 
@@ -381,55 +246,23 @@ public class VkCompParticleRenderer implements IParticleRenderer {
 		int baseCount = 0;
 		try (MemoryStack stack = MemStackUtil.stackPush()) {
 			final long address = stack.nmalloc(vertexSize);
-			for (Map.Entry<SingleQuadParticle.Layer, T> entry : particles.entrySet()) {
+			for (Map.Entry<IParticleBatchKey, Collection<SingleQuadParticle>> entry : batchStrategy.groupParticles(particles).entrySet()) {
 				Collection<SingleQuadParticle> collection = entry.getValue();
-				if (baseCount + collection.size() > particleLimit) {
-					throw new IllegalStateException("Particle limit exceeded! particle limit: " + particleLimit
+				int size = collection.size();
+				if (size == 0) {
+					continue;
+				}
+				if (baseCount + size > capacity) {
+					throw new IllegalStateException("Particle limit exceeded! particle limit: " + capacity
 						+ ", baseCount: " + baseCount
-						+ ", collection size: " + collection.size());
+						+ ", collection size: " + size);
 				}
 
-				int tickCount = 0;
-				for (SingleQuadParticle particle : collection) {
-					GpuParticleAddon gpuParticle = (GpuParticleAddon) particle;
-					if (!particle.isAlive() || !IParticleRenderer.shouldRenderParticle(gpuParticle, camPos)) {
-						continue;
-					}
-
-					// We have done our best to replicate the order in which fields are retrieved
-					// during the original particle rendering, as some mods may depend on this order.
-					MemoryUtil.memPutFloat(address, (float) (gpuParticle.asyncparticles$getXo() - cx));
-					MemoryUtil.memPutFloat(address + 4L, (float) (gpuParticle.asyncparticles$getYo() - cy));
-					MemoryUtil.memPutFloat(address + 8L, (float) (gpuParticle.asyncparticles$getZo() - cz));
-					MemoryUtil.memPutFloat(address + 12L, (float) (gpuParticle.asyncparticles$getX() - cx));
-					MemoryUtil.memPutFloat(address + 16L, (float) (gpuParticle.asyncparticles$getY() - cy));
-					MemoryUtil.memPutFloat(address + 20L, (float) (gpuParticle.asyncparticles$getZ() - cz));
-
-					MemoryUtil.memPutFloat(address + 24L, gpuParticle.asyncparticles$getQuadSize(0f));
-					int oColor = gpuParticle.asyncparticles$getOColor();
-					MemoryUtil.memPutInt(address + 48L, oColor);
-					MemoryUtil.memPutFloat(address + 60L, gpuParticle.asyncparticles$getORoll());
-
-					MemoryUtil.memPutInt(address + 56L, gpuParticle.asyncparticles$getGpuLightCoords(0f));
-
-					MemoryUtil.memPutFloat(address + 32L, gpuParticle.asyncparticles$getU0());
-					MemoryUtil.memPutFloat(address + 36L, gpuParticle.asyncparticles$getV0());
-					MemoryUtil.memPutFloat(address + 40L, gpuParticle.asyncparticles$getU1());
-					MemoryUtil.memPutFloat(address + 44L, gpuParticle.asyncparticles$getV1());
-
-					MemoryUtil.memPutFloat(address + 28L, gpuParticle.asyncparticles$getQuadSize(1f));
-					MemoryUtil.memPutInt(address + 52L, gpuParticle.asyncparticles$getColor(oColor));
-					MemoryUtil.memPutFloat(address + 64L, gpuParticle.asyncparticles$getRoll());
-
-					gpuParticle.asyncparticles$postTick(address);
-
-					MemoryUtil.memCopy(address, bufferAddress + position, vertexSize);
-					position += vertexSize;
-					tickCount++;
-				}
+				LayerBatch batch = new LayerBatch(entry.getKey());
+				int tickCount = particlePipeline.extractBatch(renderContext, collection, batch, address, bufferAddress + position, camPos, false);
+				position += tickCount * vertexSize;
 
 				if (tickCount > 0) {
-					LayerBatch batch = new LayerBatch(entry.getKey());
 					batch.tickOffset = baseCount;
 					batch.tickCount = tickCount;
 					batches.add(batch);
@@ -444,80 +277,106 @@ public class VkCompParticleRenderer implements IParticleRenderer {
 	}
 
 	@Override
-	public void append(Vec3 cam, SingleQuadParticle particle) {
-		if (particle.isAlive() && IParticleRenderer.shouldRenderParticle(((GpuParticleAddon) particle), cam)) {
+	public void append(Vec3 cameraPos, SingleQuadParticle particle) {
+		if (particle.isAlive() && IParticleRenderer.shouldRenderParticle((GpuParticleAddon) particle, cameraPos)) {
 			pendingAppends.add(particle);
 		}
 	}
 
 	@Override
 	public void compute(Camera camera, float partialTicks) {
-		if (computed) {
+		if (reuseCondition != null && reuseCondition.matches(camera, partialTicks)) {
 			return;
 		}
+		reuseCondition = null;
 		if (!Renderer.isRecording()) {
-			renderSrcIdx = -1;
-			computed = true;
 			return;
 		}
-		if (isShouldSkip()) {
+		if (renderSrcIdx == -1) {
 			throw new IllegalStateException("Should skip rendering during this tick!");
 		}
 //		assert renderSrcIdx >= 0;
 		ThreadUtil.assertOnMainThread();
+
 		SourceSlot source = sourceSlots[renderSrcIdx];
 		if (!source.prepared) {
 			source.buildLayout();
 		}
 		if (source.workgroupCount == 0) {
 			renderSrcIdx = -1;
-			computed = true;
 			return;
 		}
-		SubmitSlot submit = submitSlots[renderSubmitIdx = acquireSubmitSlot(renderSubmitIdx)];
+		IComputeReuseCondition condition = batchStrategy.prepareView(source.layerBatches, camera, partialTicks);
+		if (condition == null) {
+			return;
+		}
+
+		SubmitSlot submit = acquireSubmitSlot(source);
+		if (submit == null) {
+			return;
+		}
 		if (!submit.isPreparedFor(source)) {
 			submit.prepare(source);
 		}
+
 		dispatch(source, submit, camera, partialTicks);
-		computed = true;
+		reuseCondition = condition;
 	}
 
 	private void dispatch(SourceSlot source, SubmitSlot submit, Camera camera, float partialTicks) {
-		VkCommandBuffer cb = Renderer.getCommandBuffer();
-
-		// vkCmdDispatch and vkCmdPipelineBarrier cannot be called inside an active render pass.
-		// VulkanMod keeps the render pass active for the entire frame, so we must end it
-		// before issuing compute commands and restore it afterward.
-		Renderer.getInstance().endRenderPass();
+		VkCommandBuffer commandBuffer = Renderer.getCommandBuffer();
+		long currentSubmitIndex = ((RendererAddon) vkBackend).asyncparticles$getActualFrame();
+		RenderPass renderPass = vkBackend.getBoundRenderPass();
+		VkGlFramebuffer framebuffer = VkBackendUtil.endRenderPass(renderPass);
 
 		try (MemoryStack stack = MemStackUtil.stackPush()) {
-			VK10.vkCmdBindPipeline(cb, VK10.VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-			VK10.vkCmdBindDescriptorSets(cb, VK10.VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(submit.descriptorSet), null);
+			// LOAD reads an attachment. CLEAR and DONT_CARE write it, including the stencil aspect.
+			VkMemoryBarrier.Buffer attachments = VkMemoryBarrier.calloc(1, stack).sType$Default()
+				.srcAccessMask(VK10.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK10.VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT)
+				.dstAccessMask(VK10.VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK10.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
+					| VK10.VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK10.VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+			VK10.vkCmdPipelineBarrier(commandBuffer,
+				VK10.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK10.VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+				VK10.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK10.VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
+				0, attachments, null, null);
 
-			float leftX = camera.leftVector().x();
-			float leftY = camera.leftVector().y();
-			float leftZ = camera.leftVector().z();
-			float upX = camera.upVector().x();
-			float upY = camera.upVector().y();
-			float upZ = camera.upVector().z();
-			float camX = (float) (source.camPosition.x - camera.position().x);
-			float camY = (float) (source.camPosition.y - camera.position().y);
-			float camZ = (float) (source.camPosition.z - camera.position().z);
+			// VulkanMod has waited for uses at least getFramesNum() frames ago.
+			// Multiple dispatches can rotate back to this target before that wait covers it.
+			if (submit.lastSubmitIndex != -1L && submit.lastSubmitIndex > currentSubmitIndex - Renderer.getFramesNum()) {
+				VkBufferMemoryBarrier.Buffer targetReuseBarrier = VkBufferMemoryBarrier.calloc(1, stack)
+					.sType(VK10.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER)
+					.srcAccessMask(VK10.VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK10.VK_ACCESS_SHADER_WRITE_BIT)
+					.dstAccessMask(VK10.VK_ACCESS_SHADER_WRITE_BIT)
+					.buffer(submit.targetBuffer.getBuffer().getId())
+					.offset(0)
+					.size(VK10.VK_WHOLE_SIZE);
+				VK10.vkCmdPipelineBarrier(commandBuffer,
+					VK10.VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK10.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					VK10.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					0,
+					null,
+					targetReuseBarrier,
+					null);
+			}
 
-			ByteBuffer pc = stack.malloc(40);
+			// All draws using this output must be in the same submission as this dispatch.
+			source.lastSubmitIndex = currentSubmitIndex;
+			submit.lastSubmitIndex = currentSubmitIndex;
+
+			VK10.vkCmdBindPipeline(commandBuffer, VK10.VK_PIPELINE_BIND_POINT_COMPUTE, resources.pipeline());
+			VK10.vkCmdBindDescriptorSets(commandBuffer, VK10.VK_PIPELINE_BIND_POINT_COMPUTE, resources.pipelineLayout(),
+				0, stack.longs(submit.descriptorSet), null);
+
+			Vector3fc left = camera.leftVector();
+			Vector3fc up = camera.upVector();
+			ByteBuffer pc = stack.malloc(particlePipeline.getVkPushConstantSize());
 			pc.putFloat(partialTicks);
-			pc.putFloat(leftX);
-			pc.putFloat(leftY);
-			pc.putFloat(leftZ);
-			pc.putFloat(upX);
-			pc.putFloat(upY);
-			pc.putFloat(upZ);
-			pc.putFloat(camX);
-			pc.putFloat(camY);
-			pc.putFloat(camZ);
-			pc.flip();
-			VK10.vkCmdPushConstants(cb, pipelineLayout, VK10.VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
-			VK10.vkCmdDispatch(cb, source.workgroupCount, 1, 1);
+			pc.putFloat(left.x()).putFloat(left.y()).putFloat(left.z());
+			pc.putFloat(up.x()).putFloat(up.y()).putFloat(up.z());
+			pc.position(0);
+			particlePipeline.prepareVkShader(renderContext, pc, camera);
+			batchStrategy.dispatchVkBatches(commandBuffer, resources.pipelineLayout(), pc, source.layerBatches,
+				source.snapshotCamPos, camera.position(), source.workgroupCount);
 
 			VkBufferMemoryBarrier.Buffer bb = VkBufferMemoryBarrier.calloc(1, stack)
 				.sType(VK10.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER)
@@ -526,50 +385,65 @@ public class VkCompParticleRenderer implements IParticleRenderer {
 				.buffer(submit.targetBuffer.getBuffer().getId())
 				.offset(0)
 				.size(VK10.VK_WHOLE_SIZE);
-			VK10.vkCmdPipelineBarrier(cb,
+			VK10.vkCmdPipelineBarrier(commandBuffer,
 				VK10.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 				VK10.VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,
 				0,
 				null,
 				bb,
 				null);
+		} finally {
+			VkBackendUtil.restoreRenderPass(commandBuffer, framebuffer, renderPass);
 		}
-
-		// Restore the main render pass
-		// which preserves the framebuffer contents rendered so far.
-		Renderer.getInstance().getMainPass().rebindMainTarget();
-
-		sourceSlots[renderSrcIdx].lastFrameUsed = ((RendererAddon) Renderer.getInstance()).asyncparticles$getActualFrame();
 	}
 
 	@Override
-	public ComputeResult awaitCompute() {
-		return isShouldSkip() || renderSubmitIdx == -1 ? null : submitSlots[renderSubmitIdx].preparedComputeResult;
+	public ParticleLayout awaitCompute() {
+		return reuseCondition == null || isShouldSkip() || renderSubmitIdx == -1 ? null : submitSlots[renderSubmitIdx].preparedParticleLayout;
 	}
 
 	@Override
-	public void resize(int particleLimit) {
-		waitForAllSubmissions();
-		int oldLimit = this.particleLimit;
-		this.particleLimit = particleLimit;
+	public GpuBuffer getVertexBuffer() {
+		SubmitSlot slot = submitSlots[renderSubmitIdx];
+		// Already recorded in dispatch().
+		return slot.targetBuffer;
+	}
 
-		int raw = 2 * particleLimit * RAW_PARTICLE.getVertexSize();
-		for (int i = 0; i < sourceSlots.length; i++) {
-			// The slot being rendered this tick still feeds the next compute();
-			// migrate its contents. Others are fully rewritten by the next tick().
-			if (i == renderSrcIdx) {
-				sourceSlots[i].recreateBufferPreservingContents(raw, oldLimit, particleLimit);
-			} else {
-				sourceSlots[i].destroy();
-				sourceSlots[i].createBuffer(raw);
+	@Override
+	public IParticleBatchStrategy getBatchStrategy() {
+		return batchStrategy;
+	}
+
+	@Override
+	public int pendingAppendCount() {
+		return pendingAppends.size();
+	}
+
+	@Override
+	public void resize(int capacity, boolean preserveRendering) {
+		int publishedSlot = preserveRendering ? renderSrcIdx : -1;
+		int writeSlot = isMapped() ? processingSrcIdx : -1;
+		mappedBuffer = null;
+		reuseCondition = null;
+
+		try {
+			for (int i = 0; i < sourceSlots.length; i++) {
+				sourceSlots[i].resize(capacity, i == publishedSlot, i == writeSlot);
 			}
-		}
+			for (SubmitSlot slot : submitSlots) {
+				slot.resize(capacity);
+			}
 
-		for (SubmitSlot submitSlot : submitSlots) {
-			submitSlot.destroy();
+			this.capacity = capacity;
+			if (writeSlot != -1) {
+				prepareBuffer();
+			}
+
+			renderSrcIdx = publishedSlot;
+		} catch (Throwable e) {
+			destroyResources();
+			throw e;
 		}
-		int proceed = 4 * particleLimit * IDENTITY_PARTICLE.getVertexSize();
-		createSubmitSlots(proceed, particleLimit);
 	}
 
 	@Override
@@ -580,163 +454,144 @@ public class VkCompParticleRenderer implements IParticleRenderer {
 		List<LayerBatch> batches = sourceSlots[renderSrcIdx].layerBatches;
 		ArrayList<SingleQuadParticle.Layer> result = new ArrayList<>(batches.size());
 		for (LayerBatch b : batches) {
-			result.add(b.layer);
+			result.add(b.key.layer());
 		}
 		return result;
 	}
 
 	@Override
 	public void reset() {
-		waitForAllSubmissions();
-		for (SourceSlot sourceSlot : sourceSlots) {
-			sourceSlot.reset();
+		reset(false);
+	}
+
+	private void reset(boolean resetInputFormat) {
+		if (renderSubmitIdx != -1 && submitSlots[renderSubmitIdx].lastSubmitIndex == ((RendererAddon) vkBackend).asyncparticles$getActualFrame()) {
+			throw new IllegalStateException("Cannot reset GPU particles before submitting the current dispatch");
 		}
-
-		resetSubmitSlots();
-
+		waitForAllSubmissions();
 		pendingAppends.clear();
 		processingSrcIdx = 0;
 		renderSrcIdx = -1;
 		renderSubmitIdx = -1;
+		reuseCondition = null;
 		mappedBuffer = null;
-	}
 
-	private void resetSubmitSlots() {
-		if (submitSlots.length == Renderer.getFramesNum()) {
+		try {
+			if (resetInputFormat) {
+				inputFormat = particlePipeline.getInputFormat();
+				resources.rebuildPipeline();
+			}
+			for (SourceSlot slot : sourceSlots) {
+				slot.reset(resetInputFormat);
+			}
 			for (SubmitSlot slot : submitSlots) {
 				slot.clearPrepared();
 			}
-		} else {
-			for (SubmitSlot slot : submitSlots) {
-				slot.destroy();
-			}
-
-			int proceed = 4 * particleLimit * IDENTITY_PARTICLE.getVertexSize();
-			createSubmitSlots(proceed, particleLimit);
+		} catch (Throwable e) {
+			destroyResources();
+			throw e;
 		}
 	}
 
 	private void waitForAllSubmissions() {
-		Vulkan.waitIdle(); // Port from 26.2, as a workaround we wait idle for 26.1
+		for (SourceSlot sourceSlot : sourceSlots) {
+			sourceSlot.waitReady();
+		}
+		for (SubmitSlot slot : submitSlots) {
+			slot.waitReady();
+		}
 	}
 
 	@Override
 	public void close() {
-		VK10.vkDeviceWaitIdle(device);
-		for (SourceSlot sourceSlot : sourceSlots) {
-			sourceSlot.destroy();
-		}
+		destroyResources();
+	}
+
+	private void destroyResources() {
+		mappedBuffer = null;
+		renderSrcIdx = renderSubmitIdx = -1;
+		reuseCondition = null;
+
+		MemoryManager.getInstance().addFrameOp(resources::destroy);
 		for (SubmitSlot slot : submitSlots) {
 			slot.destroy();
 		}
-		VK10.vkDestroyPipeline(device, pipeline, null);
-		VK10.vkDestroyPipelineLayout(device, pipelineLayout, null);
-		VK10.vkDestroyDescriptorSetLayout(device, descriptorSetLayout, null);
-		destroyDescriptorResources();
+		for (SourceSlot slot : sourceSlots) {
+			slot.destroyBuffer();
+		}
 	}
 
 	private final class SourceSlot {
-		private static final ComputeResult.ParticleSlice[] EMPTY_SLICES = new ComputeResult.ParticleSlice[0];
 		private static final int[] EMPTY_INT_ARR = new int[0];
-		public long lastFrameUsed;
-		private long srcBuf;
-		private long srcMem;
-		private ByteBuffer mapped;
+		private VkMappedBuffer buffer;
 		private final List<LayerBatch> layerBatches = new ReferenceArrayList<>();
 		private int tickCount;
-		private Vec3 camPosition = Vec3.ZERO;
+		private Vec3 snapshotCamPos = Vec3.ZERO;
+		private long lastSubmitIndex = -1L;
 		private long generation;
-		private int totalCount;
+		private ParticleLayout particleLayout;
 		private int workgroupCount;
 		private int[] groupRecords = EMPTY_INT_ARR;
-		private ComputeResult.ParticleSlice[] slices = EMPTY_SLICES;
 		private boolean prepared;
 
-		private void createBuffer(int size) {
-			try (MemoryStack stack = MemStackUtil.stackPush()) {
-				VkBufferCreateInfo ci = VkBufferCreateInfo.calloc(stack).sType(VK10.VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO)
-					.size(size).usage(VK10.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT).sharingMode(VK10.VK_SHARING_MODE_EXCLUSIVE);
-				LongBuffer pb = stack.mallocLong(1);
-				VK10.vkCreateBuffer(device, ci, null, pb);
-				srcBuf = pb.get(0);
+		private void init(int capacity) {
+			buffer = new VkMappedBuffer(device, 2 * capacity * inputFormat.getVertexSize());
+		}
 
-				VkMemoryRequirements mr = VkMemoryRequirements.malloc(stack);
-				VK10.vkGetBufferMemoryRequirements(device, srcBuf, mr);
-				int mt = findMemType(mr.memoryTypeBits(), VK10.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK10.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+		private void resize(int newCapacity, boolean published, boolean writing) {
+			int ticks = published || writing ? tickCount : 0;
+			int appends = published ? LayerBatch.totalAppendCount(layerBatches) : 0;
+			if (ticks == 0 && appends == 0) {
+				destroyBuffer();
+			}
+			VkMappedBuffer old = buffer;
+			init(newCapacity);
+			prepared = false;
+			if (old != null) {
+				try {
+					copyFrom(old, ticks, appends, newCapacity);
+				} finally {
+					// The GPU only reads this buffer, but it may still be in use by this frame.
+					old.release(lastSubmitIndex);
+				}
+			}
+			lastSubmitIndex = -1L;
+		}
 
-				VkMemoryAllocateInfo ai = VkMemoryAllocateInfo.calloc(stack).sType(VK10.VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO)
-					.allocationSize(mr.size()).memoryTypeIndex(mt);
-				LongBuffer pm = stack.mallocLong(1);
-				VK10.vkAllocateMemory(device, ai, null, pm);
-				srcMem = pm.get(0);
-				VK10.vkBindBufferMemory(device, srcBuf, srcMem, 0);
-
-				PointerBuffer pp = stack.mallocPointer(1);
-				VK10.vkMapMemory(device, srcMem, 0, size, 0, pp);
-				mapped = pp.getByteBuffer(0, size);
+		private void copyFrom(VkMappedBuffer old, int ticks, int appends, int newCapacity) {
+			long stride = inputFormat.getVertexSize();
+			int limit = Math.min(capacity, newCapacity);
+			long src = MemoryUtil.memAddress(old.mapped());
+			long dst = MemoryUtil.memAddress(buffer.mapped());
+			if (ticks > 0) {
+				MemoryUtil.memCopy(src, dst, Math.min(ticks, limit) * stride);
+			}
+			if (appends > 0) {
+				MemoryUtil.memCopy(src + capacity * stride, dst + newCapacity * stride, Math.min(appends, limit) * stride);
 			}
 		}
 
-		private void destroy() {
-			VK10.vkUnmapMemory(device, srcMem);
-			VK10.vkDestroyBuffer(device, srcBuf, null);
-			srcBuf = VK10.VK_NULL_HANDLE;
-			VK10.vkFreeMemory(device, srcMem, null);
-			srcMem = VK10.VK_NULL_HANDLE;
-			mapped = null;
-		}
-
-		private void recreateBufferPreservingContents(int newSize, int oldLimit, int newLimit) {
-			long oldBuf = srcBuf;
-			long oldMem = srcMem;
-			ByteBuffer oldMapped = mapped;
-
-			createBuffer(newSize);
-
-			int vertexSize = RAW_PARTICLE.getVertexSize();
-			long regionBytes = (long) Math.min(oldLimit, newLimit) * vertexSize;
-			long newAddress = MemoryUtil.memAddress(mapped);
-			long oldAddress = MemoryUtil.memAddress(oldMapped);
-			MemoryUtil.memCopy(oldAddress, newAddress, regionBytes);
-			MemoryUtil.memCopy(
-				oldAddress + (long) oldLimit * vertexSize,
-				newAddress + (long) newLimit * vertexSize,
-				regionBytes);
-
-			VK10.vkUnmapMemory(device, oldMem);
-			VK10.vkDestroyBuffer(device, oldBuf, null);
-			VK10.vkFreeMemory(device, oldMem, null);
+		private void destroyBuffer() {
+			if (buffer != null) {
+				buffer.release(lastSubmitIndex);
+				buffer = null;
+			}
 		}
 
 		private void buildLayout() {
 			this.generation = ++sourceGenerationCounter;
 
-			List<LayerBatch> batches = this.layerBatches;
-			int sz = batches.size();
-			this.slices = new ComputeResult.ParticleSlice[sz];
-
-			int groups = 0;
-			for (LayerBatch batch : batches) {
-				groups += (batch.tickCount + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
-				groups += (batch.appendCount + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
-			}
-			int[] records = new int[groups * GROUP_RECORD_INTS];
+			VkLayoutResult layoutResult = batchStrategy.buildVkLayout(layerBatches);
+			particleLayout = layoutResult.particleLayout();
+			workgroupCount = layoutResult.workgroupCount();
+			int[] records = new int[workgroupCount * GROUP_RECORD_INTS];
 			int recordPos = 0;
-			int dstBase = 0;
-			for (int i = 0; i < sz; i++) {
-				LayerBatch batch = batches.get(i);
-				int layerTotal = batch.tickCount + batch.appendCount;
-				this.slices[i] = new ComputeResult.ParticleSlice(batch.layer, dstBase, layerTotal);
-				recordPos = writeSegmentGroups(records, recordPos, batch.tickOffset, dstBase, batch.tickCount);
+			for (LayerBatch batch : layerBatches) {
+				recordPos = writeSegmentGroups(records, recordPos, batch.tickOffset, batch.targetOffset, batch.tickCount);
 				recordPos = writeSegmentGroups(records, recordPos,
-					particleLimit + batch.appendOffset,
-					dstBase + batch.tickCount,
-					batch.appendCount);
-				dstBase += layerTotal;
+					capacity + batch.appendOffset, batch.targetOffset + batch.tickCount, batch.appendCount);
 			}
-			this.totalCount = dstBase;
-			this.workgroupCount = groups;
-			this.groupRecords = records;
+			groupRecords = records;
 			this.prepared = true;
 		}
 
@@ -750,77 +605,57 @@ public class VkCompParticleRenderer implements IParticleRenderer {
 			return recordPos;
 		}
 
-		private void reset() {
-			waitReady();
-			totalCount = 0;
+		private void reset(boolean resetInputFormat) {
+			particleLayout = null;
 			workgroupCount = 0;
 			groupRecords = EMPTY_INT_ARR;
-			slices = EMPTY_SLICES;
 			tickCount = 0;
-			camPosition = Vec3.ZERO;
+			snapshotCamPos = Vec3.ZERO;
 			layerBatches.clear();
+			lastSubmitIndex = -1L;
 			prepared = false;
+			if (resetInputFormat) {
+				destroyBuffer();
+				init(capacity);
+			}
 		}
 
 		private void waitReady() {
-			if (lastFrameUsed != -1) {
-				long currentFrame = ((RendererAddon) Renderer.getInstance()).asyncparticles$getActualFrame();
-				long diff = currentFrame - lastFrameUsed;
-				// Check if we need to wait
-				if (diff > 0 && diff < Renderer.getFramesNum()) {
-					long fence = ((RendererAddon) Renderer.getInstance()).asyncparticles$getInFlightFence(lastFrameUsed);
-					Synchronization.waitFence(fence);
+			if (lastSubmitIndex != -1L) {
+				if (!VkBackendUtil.awaitSubmitCompletion(vkBackend, lastSubmitIndex, GPU_WAIT_TIMEOUT_NS)) {
+					throw new IllegalStateException("GPU particle source slot timed out after "
+						+ GPU_WAIT_LIMIT_SECONDS + "s waiting for submit " + lastSubmitIndex);
 				}
-				lastFrameUsed = -1;
+				lastSubmitIndex = -1L;
 			}
 		}
 	}
 
 	private final class SubmitSlot {
 		private VkGpuBuffer targetBuffer;
-		private long indBuf;
-		private long indMem;
-		private ByteBuffer indMapped;
-		private int indSize;
+		private VkMappedBuffer indirection;
 		private long descriptorSet;
+		private long lastSubmitIndex = -1L;
 		private long preparedSourceGeneration = -1L;
-		private ComputeResult preparedComputeResult;
+		private ParticleLayout preparedParticleLayout;
 
-		private void createIndirectionBuffer(int size) {
-			try (MemoryStack stack = MemStackUtil.stackPush()) {
-				VkBufferCreateInfo ci = VkBufferCreateInfo.calloc(stack).sType(VK10.VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO)
-					.size(size).usage(VK10.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT).sharingMode(VK10.VK_SHARING_MODE_EXCLUSIVE);
-				LongBuffer pb = stack.mallocLong(1);
-				VK10.vkCreateBuffer(device, ci, null, pb);
-				indBuf = pb.get(0);
+		private void init(int capacity, long descriptorSet) {
+			this.descriptorSet = descriptorSet;
+			indirection = new VkMappedBuffer(device, capacity * Integer.BYTES);
+			resize(capacity);
+		}
 
-				VkMemoryRequirements mr = VkMemoryRequirements.malloc(stack);
-				VK10.vkGetBufferMemoryRequirements(device, indBuf, mr);
-				int mt = findMemType(mr.memoryTypeBits(), VK10.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK10.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-
-				VkMemoryAllocateInfo ai = VkMemoryAllocateInfo.calloc(stack).sType(VK10.VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO)
-					.allocationSize(mr.size()).memoryTypeIndex(mt);
-				LongBuffer pm = stack.mallocLong(1);
-				VK10.vkAllocateMemory(device, ai, null, pm);
-				indMem = pm.get(0);
-				VK10.vkBindBufferMemory(device, indBuf, indMem, 0);
-
-				PointerBuffer pp = stack.mallocPointer(1);
-				VK10.vkMapMemory(device, indMem, 0, size, 0, pp);
-				indMapped = pp.getByteBuffer(0, size);
-				indSize = size;
-			}
+		private void resize(int capacity) {
+			resizeTargetBuffer(4 * capacity * IDENTITY_PARTICLE.getVertexSize());
 		}
 
 		private void ensureIndirectionSize(int bytes) {
-			if (bytes <= indSize) {
+			if (bytes <= indirection.mapped().capacity()) {
 				return;
 			}
-//			waitReady();
-			VK10.vkUnmapMemory(device, indMem);
-			VK10.vkDestroyBuffer(device, indBuf, null);
-			VK10.vkFreeMemory(device, indMem, null);
-			createIndirectionBuffer(bytes);
+			indirection.destroy();
+			indirection = null;
+			indirection = new VkMappedBuffer(device, bytes);
 			clearPrepared();
 		}
 
@@ -829,41 +664,35 @@ public class VkCompParticleRenderer implements IParticleRenderer {
 		}
 
 		private void uploadGroupRecords(int[] records) {
-			indMapped.asIntBuffer().position(0).put(records);
-		}
-
-		private void createTargetBuffer(int size) {
-			if (targetBuffer != null) {
-				targetBuffer.close();
-			}
-			clearPrepared();
-
-			Buffer buffer = new Buffer("ParticleTargetBuffer", GpuBuffer.USAGE_VERTEX, MemoryTypes.GPU_MEM);
-			MemoryManager.getInstance().createBuffer(
-				buffer,
-				size,
-				VK10.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK10.VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-				VK10.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-			targetBuffer = VkGpuBuffer.from(buffer);
+			indirection.mapped().asIntBuffer().position(0).put(records);
 		}
 
 		private void ensureTargetSize(int bytes) {
-			if (targetBuffer == null || bytes > targetBuffer.size()) {
-				createTargetBuffer(bytes);
+			if (bytes > targetBuffer.size()) {
+				resizeTargetBuffer(bytes);
 			}
+		}
+
+		private void resizeTargetBuffer(int size) {
+			if (targetBuffer != null) {
+				targetBuffer.close();
+				targetBuffer = null;
+			}
+			targetBuffer = VkBackendUtil.createTargetBuffer(size);
+			clearPrepared();
 		}
 
 		private void clearPrepared() {
 			preparedSourceGeneration = -1L;
-			preparedComputeResult = null;
+			preparedParticleLayout = null;
 		}
 
 		private void updateDescriptorFor(SourceSlot source) {
 			try (MemoryStack stack = MemStackUtil.stackPush()) {
 				VkDescriptorBufferInfo.Buffer bi = VkDescriptorBufferInfo.calloc(DESCRIPTOR_SET_LAYOUT_SIZE, stack);
-				bi.get(0).buffer(source.srcBuf).offset(0).range(VK10.VK_WHOLE_SIZE);
+				bi.get(0).buffer(source.buffer.handle()).offset(0).range(VK10.VK_WHOLE_SIZE);
 				bi.get(1).buffer(targetBuffer.getBuffer().getId()).offset(0).range(VK10.VK_WHOLE_SIZE);
-				bi.get(2).buffer(indBuf).offset(0).range(VK10.VK_WHOLE_SIZE);
+				bi.get(2).buffer(indirection.handle()).offset(0).range(VK10.VK_WHOLE_SIZE);
 
 				VkWriteDescriptorSet.Buffer ws = VkWriteDescriptorSet.calloc(DESCRIPTOR_SET_LAYOUT_SIZE, stack);
 				for (int i = 0; i < DESCRIPTOR_SET_LAYOUT_SIZE; i++) {
@@ -878,28 +707,35 @@ public class VkCompParticleRenderer implements IParticleRenderer {
 		}
 
 		private void destroy() {
-			VK10.vkUnmapMemory(device, indMem);
-			VK10.vkDestroyBuffer(device, indBuf, null);
-			indBuf = VK10.VK_NULL_HANDLE;
-			VK10.vkFreeMemory(device, indMem, null);
-			indMem = VK10.VK_NULL_HANDLE;
+			if (indirection != null) {
+				indirection.release(lastSubmitIndex);
+				indirection = null;
+			}
 			if (targetBuffer != null) {
 				targetBuffer.close();
 				targetBuffer = null;
 			}
 		}
 
-//		private void waitReady() {
-//		}
+		private void waitReady() {
+			if (lastSubmitIndex != -1L) {
+				if (!VkBackendUtil.awaitSubmitCompletion(vkBackend, lastSubmitIndex, GPU_WAIT_TIMEOUT_NS)) {
+					throw new IllegalStateException("GPU particle submit slot timed out after "
+						+ GPU_WAIT_LIMIT_SECONDS + "s waiting for submit " + lastSubmitIndex);
+				}
+				lastSubmitIndex = -1L;
+			}
+		}
 
 		public void prepare(SourceSlot source) {
-			int needBytes = source.totalCount * 4 * IDENTITY_PARTICLE.getVertexSize();
+			waitReady();
+			int needBytes = source.particleLayout.totalVertexCount() * IDENTITY_PARTICLE.getVertexSize();
 			this.ensureTargetSize(needBytes);
 			this.ensureIndirectionSize(source.groupRecords.length * Integer.BYTES);
 			this.uploadGroupRecords(source.groupRecords);
 			this.updateDescriptorFor(source);
 			this.preparedSourceGeneration = source.generation;
-			this.preparedComputeResult = ComputeResult.of(this.targetBuffer, source.totalCount, source.slices);
+			this.preparedParticleLayout = source.particleLayout;
 		}
 	}
 }

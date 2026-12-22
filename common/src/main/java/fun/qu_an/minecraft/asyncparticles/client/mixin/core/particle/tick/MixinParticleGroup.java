@@ -9,7 +9,8 @@ import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.ParticleHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.TickParticleRecursiveAction;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.ParticleGroup;
@@ -17,21 +18,26 @@ import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Queue;
+import java.util.Set;
 
 @Mixin(ParticleGroup.class)
 public abstract class MixinParticleGroup implements ParticleGroupAddition {
+	@Shadow
+	@Final
+	protected ParticleEngine engine;
 	@Mutable
 	@Shadow
 	@Final
-	protected Queue<? extends Particle> particles;
+	protected Queue<Particle> particles;
 	@Unique
-	private volatile boolean asyncparticles$shouldRemoveAdditionally;
+	private boolean asyncparticles$shouldRemoveAdditionally = true;
 
 	@Shadow
-	protected abstract void tickParticle(Particle particle);
+	public abstract void tickParticle(Particle particle);
 
 	@Shadow
 	public abstract boolean isEmpty();
@@ -48,14 +54,32 @@ public abstract class MixinParticleGroup implements ParticleGroupAddition {
 		particles = ParticleHelper.newParticleQueue();
 	}
 
-	@Inject(method = "tickParticles", at = @At("HEAD"))
-	public void injectTickParticlesHead(CallbackInfo ci) {
-		this.asyncparticles$shouldRemoveAdditionally = false;
+	@Inject(method = "tickParticles", at = @At("RETURN"))
+	public void injectTickParticles(CallbackInfo ci) {
+		if (asyncparticles$shouldRemoveAdditionally) {
+			asyncparticles$shouldRemoveAdditionally = false;
+			if (asyncparticles$canTickAsync()) {
+				Set<Particle> sync = asyncparticles$getSyncParticles(false);
+				if (sync != null && ConfigHelper.isGpuOnlyAsyncParticleTick()) {
+					sync.clear();
+				}
+				particles.forEach(p -> ((ParticleAddon) p).asyncparticles$setTicked());
+			}
+		}
 	}
 
 	@Inject(method = "tickParticles", at = @At(value = "INVOKE", shift = At.Shift.AFTER, target = "Lnet/minecraft/client/particle/ParticleGroup;tickParticle(Lnet/minecraft/client/particle/Particle;)V"))
 	public void injectTickParticlesTick(CallbackInfo ci, @Local(ordinal = 0) Particle particle) {
 		((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
+	}
+
+	@ModifyArg(method = "tickParticle", index = 0, at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/CrashReport;forThrowable(Ljava/lang/Throwable;Ljava/lang/String;)Lnet/minecraft/CrashReport;"))
+	private Throwable onTickParticle(Throwable t) {
+		if (ThreadUtil.isOnParticleThread()) {
+			throw ExceptionUtil.toThrowDirectly(t);
+		}
+		return t;
 	}
 
 	@Override
@@ -67,23 +91,24 @@ public abstract class MixinParticleGroup implements ParticleGroupAddition {
 			return;
 		}
 		Queue<? extends Particle> particles = isGpu ? ((GpuParticleGroup) this).asyncparticles$getGpuParticles() : this.particles;
-		boolean isAsync = ThreadUtil.isOnParticleTickerThread();
+		boolean isAsync = ThreadUtil.isOnParticleThread();
+		Set<Particle> syncParticles = isAsync ? asyncparticles$getSyncParticles(isGpu) : null;
 		if (isAsync && ConfigHelper.isSplitParticleTick()) {
 			// assert this instanceof AsyncTickableParticleGroup
-			TickParticleRecursiveAction.execute((ParticleGroup<?>) (Object) this, particles.spliterator(), isGpu);
+			TickParticleRecursiveAction.execute((ParticleGroup<?>) (Object) this, particles.spliterator(), isGpu, syncParticles);
 			return;
 		}
 		for (Particle particle : particles) {
 			if (!particle.isAlive()) {
 				continue;
 			}
-			ParticleAddon particleAddon = (ParticleAddon) particle;
-			boolean isSyncParticle = isAsync && asyncparticles$isSyncParticle(particle);
+			if (syncParticles != null && syncParticles.contains(particle)) {
+				continue;
+			}
 			// Skip the first tick after the particle is added to the queue.
 			// GPU particles don't skip the first tick, but skip the first refresh.
 			// skip the first refresh will fix black destruction gpu particles.
-			boolean shouldTick = !isSyncParticle && (!particleAddon.asyncparticles$isTicked() || isGpu);
-			if (shouldTick) {
+			if (isGpu || !isAsync || !((ParticleAddon) particle).asyncparticles$isTicked()) {
 				try {
 					tickParticle(particle);
 				} catch (Throwable t) {
@@ -91,9 +116,10 @@ public abstract class MixinParticleGroup implements ParticleGroupAddition {
 						break;
 					}
 				}
-				particleAddon.asyncparticles$setTicked();
-			}
-			if (!isSyncParticle) {
+				if (isGpu) {
+					continue;
+				}
+				((ParticleAddon) particle).asyncparticles$setTicked();
 				((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
 			}
 		}
@@ -101,11 +127,24 @@ public abstract class MixinParticleGroup implements ParticleGroupAddition {
 
 	@Override
 	public void asyncparticles$removeDeadParticles() {
-		if (asyncparticles$shouldRemoveAdditionally) {
-			AsyncTickBehavior.getInstance().doParticlesRemoveIf(particles);
+		if (asyncparticles$shouldRemoveAdditionally && asyncparticles$canTickAsync()) {
+			AsyncTickBehavior.getInstance().doParticlesRemoveIf(engine, particles, false);
+			// Prevent sync particle leaks.
+			if (particles.isEmpty()) {
+				Set<Particle> sync = asyncparticles$getSyncParticles(false);
+				if (sync != null) {
+					sync.clear();
+				}
+			}
 		}
 		if (this instanceof GpuParticleGroup gpuParticleGroup) {
 			gpuParticleGroup.asyncparticles$removeDeadGpuParticles();
+			if (gpuParticleGroup.asyncparticles$getGpuParticles().isEmpty()) {
+				Set<Particle> sync = asyncparticles$getSyncParticles(true);
+				if (sync != null) {
+					sync.clear();
+				}
+			}
 		}
 	}
 

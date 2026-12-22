@@ -129,17 +129,15 @@ public class CompatibilityTryItButton extends Button {
 	}
 
 	private static boolean isMatch(MixinConfigObj o, MixinConfigObj mixinConfigObj) {
-		return o.safeClassInstanceMultiMap == mixinConfigObj.safeClassInstanceMultiMap
+		return o.safeEntityAccess == mixinConfigObj.safeEntityAccess
 			&& o.safeBlockEntityMap == mixinConfigObj.safeBlockEntityMap
-			&& o.safeLegacyRandomSource == mixinConfigObj.safeLegacyRandomSource;
+			&& o.safeLegacyRandom == mixinConfigObj.safeLegacyRandom;
 	}
 
 	private static boolean isMatch(ConfigObj o, ConfigObj configObj) {
 		return isMatch(o.particle, configObj.particle)
 			&& isMatch(o.tick, configObj.tick)
 			&& isMatch(o.rendering, configObj.rendering)
-			&& isMatch(o.valkyrienSkies, configObj.valkyrienSkies)
-			&& isMatch(o.create, configObj.create)
 			&& isMatch(o.mobile, configObj.mobile);
 	}
 
@@ -169,15 +167,8 @@ public class CompatibilityTryItButton extends Button {
 		return o.gpuAcceleration == rendering.gpuAcceleration
 			&& o.appendNewParticlesToRenderer == rendering.appendNewParticlesToRenderer
 			&& o.computeExecutionStage == rendering.computeExecutionStage
+			&& o.shrinkGpuParticleBuffers == rendering.shrinkGpuParticleBuffers
 			&& o.tickRendererOnMainThread == rendering.tickRendererOnMainThread;
-	}
-
-	private static boolean isMatch(ConfigObj.ValkyrienSkies o, ConfigObj.ValkyrienSkies valkyrienSkies) {
-		return true;
-	}
-
-	private static boolean isMatch(ConfigObj.Create o, ConfigObj.Create create) {
-		return true;
 	}
 
 	private static boolean isMatch(ConfigObj.Mobile o, ConfigObj.Mobile mobile) {
@@ -189,10 +180,13 @@ public class CompatibilityTryItButton extends Button {
 		config.tick.syncAnimationClasses = modified.tick.syncAnimationClasses;
 		config.tick.syncParticleClasses = modified.tick.syncParticleClasses;
 		config.particle.particleLimit = modified.particle.particleLimit;
-		config.valkyrienSkies.fixParticleLights = modified.valkyrienSkies.fixParticleLights;
-		config.valkyrienSkies.rainEffect = modified.valkyrienSkies.rainEffect;
-		config.create.rainEffect = modified.create.rainEffect;
-		config.create.tickRainBlockingRange = modified.create.tickRainBlockingRange;
+		config.polytone.asyncTick = modified.polytone.asyncTick;
+		config.polytone.gpuOnlyAsyncTick = modified.polytone.gpuOnlyAsyncTick;
+		config.polytone.gpuRendering = modified.polytone.gpuRendering;
+		mixinConfig.setImmersivePortalsMixinEnabled(mixinModified.isImmersivePortalsMixinEnabled());
+		mixinConfig.setPolytoneMixinMode(mixinModified.getPolytoneMixinMode());
+		config.particleStorm.gpuRendering = modified.particleStorm.gpuRendering;
+		mixinConfig.setParticleStormMixinEnabled(mixinModified.isParticleStormMixinEnabled());
 		mixinConfig.setAsyncTickableParticleGroups(mixinModified.getAsyncTickableParticleGroups());
 		mixinConfig.setLockProvider(mixinModified.getLockProvider());
 		mixinConfig.setLockRequired(mixinModified.getLockRequired());
@@ -240,8 +234,9 @@ public class CompatibilityTryItButton extends Button {
 			Pair<ConfigObj, MixinConfigObj> getConfig(ConfigObj modified, MixinConfigObj mixinModified) {
 				ConfigObj config = AsyncParticlesConfig.getDefaultConfigExceptCollections();
 				MixinConfigObj mixinConfig = AsyncParticlesMixinConfig.getDefaultConfigExceptCollections();
-				mixinConfig.setSafeClassInstanceMultiMap(true);
+				mixinConfig.setSafeEntityAccess(true);
 				mixinConfig.setSafeBlockEntityMap(true);
+				mixinConfig.setSafeLegacyRandom(true);
 				preserve(modified, mixinModified, config, mixinConfig);
 				return Pair.of(config, mixinConfig);
 			}
@@ -255,8 +250,9 @@ public class CompatibilityTryItButton extends Button {
 				config.tick.animationTickMode = false;
 				config.tick.deferredTextureTick = false;
 				config.tick.tickWeatherAsync = false;
-				mixinConfig.setSafeClassInstanceMultiMap(true);
+				mixinConfig.setSafeEntityAccess(true);
 				mixinConfig.setSafeBlockEntityMap(true);
+				mixinConfig.setSafeLegacyRandom(true);
 				preserve(modified, mixinModified, config, mixinConfig);
 				return Pair.of(config, mixinConfig);
 			}

@@ -2,6 +2,8 @@ package fun.qu_an.minecraft.asyncparticles.client.addon;
 
 import net.minecraft.client.particle.Particle;
 
+import java.util.Set;
+
 public interface ParticleGroupAddition {
 	default void asyncparticles$tickParticles(boolean isGpu) {
 		throw new AssertionError("Must be implemented!");
@@ -19,7 +21,7 @@ public interface ParticleGroupAddition {
 		return false;
 	}
 
-	default boolean asyncparticles$isSyncParticle(Particle particle) {
-		return false;
+	default Set<Particle> asyncparticles$getSyncParticles(boolean isGpu) {
+		return null;
 	}
 }

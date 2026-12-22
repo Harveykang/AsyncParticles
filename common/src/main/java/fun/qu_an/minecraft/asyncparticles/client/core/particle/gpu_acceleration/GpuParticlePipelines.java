@@ -9,12 +9,12 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.beryl.BerylCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.iris.IrisCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.iris.IrisEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleVertexBuffer;
 import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
-import net.irisshaders.iris.api.v0.IrisApi;
-import net.irisshaders.iris.api.v0.IrisProgram;
 import net.vulkanmod.render.engine.VkGpuDevice;
 import org.jspecify.annotations.NonNull;
 import org.lwjgl.opengl.ARBVertexAttribBinding;
@@ -25,39 +25,51 @@ import java.util.Map;
 public class GpuParticlePipelines {
 	public static final VertexFormatElement IDENTITY_COLOR = new VertexFormatElement(1, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 4);
 	public static final VertexFormatElement IDENTITY_UV2 = new VertexFormatElement(4, 0, VertexFormatElement.Type.INT, VertexFormatElement.Usage.UV, 2);
-	public static final VertexFormat RAW_PARTICLE = VertexFormat.builder()
-		.add("oPosition", VertexFormatElement.POSITION)
-		.add("Position", VertexFormatElement.POSITION)
-		.add("Sizes", VertexFormatElement.UV0)
-		.add("oUV0", VertexFormatElement.UV0)
-		.add("UV0", VertexFormatElement.UV0)
-		.add("oColor", VertexFormatElement.COLOR)
-		.add("Color", VertexFormatElement.COLOR)
-		.add("Light", VertexFormatElement.UV2)
-		.add("Rolls", VertexFormatElement.UV0)
-		.build();
-	public static final VertexFormat IDENTITY_PARTICLE;
+	public static final VertexFormat RAW_PARTICLE = rawParticleBuilder().build();
 
-	static {
-		VertexFormat.Builder add = VertexFormat.builder()
-			.add("Position", VertexFormatElement.POSITION) // 3 floats
-			.add("UV0", VertexFormatElement.UV0) // 2 floats
-			.add("Color", IDENTITY_COLOR) // 4 floats
-			.add("UV2", IDENTITY_UV2); // 2 ints
-		VertexFormat format = add.build();
-		IDENTITY_PARTICLE = new IdentityParticleVertexFormat(format.getElements(),
-			format.getElementAttributeNames(),
-			add.offsets,
-			format.getVertexSize());
+	public static VertexFormat.Builder rawParticleBuilder() {
+		return VertexFormat.builder()
+			.add("oPosition", VertexFormatElement.POSITION)
+			.add("Position", VertexFormatElement.POSITION)
+			.add("Sizes", VertexFormatElement.UV0)
+			.add("UVMin", VertexFormatElement.UV0)
+			.add("UVMax", VertexFormatElement.UV0)
+			.add("oColor", VertexFormatElement.COLOR)
+			.add("Color", VertexFormatElement.COLOR)
+			.add("Rolls", VertexFormatElement.UV0)
+			.add("Light", VertexFormatElement.UV2);
+	}
+
+	public static final VertexFormat IDENTITY_PARTICLE = particleFormat(null);
+
+	public static VertexFormat particleFormat(VertexFormatElement particleId) {
+		VertexFormat.Builder builder = VertexFormat.builder()
+			.add("Position", VertexFormatElement.POSITION)
+			.add("UV0", VertexFormatElement.UV0)
+			.add("Color", IDENTITY_COLOR)
+			.add("UV2", particleId == null ? IDENTITY_UV2 : VertexFormatElement.UV2);
+		if (particleId != null) {
+			builder.add("mc_Entity", particleId);
+		}
+		VertexFormat format = builder.build();
+		return new IdentityParticleVertexFormat(format.getElements(),
+			format.getElementAttributeNames(), builder.offsets, format.getVertexSize());
+	}
+
+	public static boolean isParticleFormat(VertexFormat format) {
+		return format == DefaultVertexFormat.PARTICLE || IrisEarlyCompat.PARTICLE_ID_SUPPORTED && format == IrisCompat.PARTICLE;
 	}
 
 	private static final Map<RenderPipeline, RenderPipeline> pipelines = new Reference2ReferenceOpenHashMap<>();
 
 	public static RenderPipeline of(RenderPipeline original, boolean translucent) {
-		if (original.getVertexFormat() != DefaultVertexFormat.PARTICLE) {
-			throw new IllegalArgumentException("Invalid vertex format");
-		}
-		return pipelines.computeIfAbsent(original, original1 -> {
+		boolean irisFormat = IrisEarlyCompat.PARTICLE_ID_SUPPORTED && IrisCompat.isShaderPackInUse();
+		Map<RenderPipeline, RenderPipeline> cache = irisFormat ? IrisCompat.PARTICLE_PIPELINES : pipelines;
+		return cache.computeIfAbsent(original, original1 -> {
+			if (!isParticleFormat(original1.getVertexFormat())) {
+				throw new IllegalArgumentException("Invalid vertex format");
+			}
+			VertexFormat format = irisFormat ? IrisCompat.IRIS_IDENTITY_PARTICLE : IDENTITY_PARTICLE;
 			RenderPipeline pipeline = new RenderPipeline(
 				original1.getLocation(),
 				original1.getVertexShader(),
@@ -73,20 +85,19 @@ public class GpuParticlePipelines {
 				original1.isWriteAlpha(),
 				original1.isWriteDepth(),
 				original1.getColorLogic(),
-				IDENTITY_PARTICLE,
+				format,
 				original1.getVertexFormatMode(),
 				original1.getDepthBiasScaleFactor(),
 				original1.getDepthBiasConstant(),
 				original1.getSortKey());
 			if (ModListHelper.IRIS_LOADED) {
-				IrisApi.getInstance().assignPipeline(pipeline,
-					translucent ? IrisProgram.PARTICLES_TRANSLUCENT : IrisProgram.PARTICLES);
+				IrisCompat.assignPipeline(pipeline, translucent);
 			}
-			if (ModListHelper.VULKAN_MOD_LOADED) {
+			if (ModListHelper.VULKAN_MOD_0_6) {
 				VkGpuDevice device = (VkGpuDevice) RenderSystem.getDevice();
 				device.precompilePipeline(pipeline, null);
 				if (ModListHelper.BERYL_LOADED) {
-					BerylCompat.linkParticleShaderPipeline(IDENTITY_PARTICLE, pipeline);
+					BerylCompat.linkParticleShaderPipeline(format, pipeline);
 				}
 			}
 			return pipeline;
@@ -150,7 +161,7 @@ public class GpuParticlePipelines {
 		private IdentityParticleVertexFormat(List<VertexFormatElement> elements, List<String> names, IntList offsets, int vertexSize) {
 			super(elements, names, offsets, vertexSize);
 			identityColorOffset = offsets.getInt(elements.indexOf(IDENTITY_COLOR));
-			identityUv2Offset = offsets.getInt(elements.indexOf(IDENTITY_UV2));
+			identityUv2Offset = offsets.getInt(names.indexOf("UV2"));
 		}
 
 		@Override

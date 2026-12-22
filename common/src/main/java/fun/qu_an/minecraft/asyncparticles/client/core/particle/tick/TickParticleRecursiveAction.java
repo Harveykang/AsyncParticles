@@ -2,70 +2,87 @@ package fun.qu_an.minecraft.asyncparticles.client.core.particle.tick;
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.LightCachedParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
-import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleGroupAddition;
-import fun.qu_an.minecraft.asyncparticles.client.util.Utils;
-import it.unimi.dsi.fastutil.HashCommon;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleGroup;
 
+import java.util.Set;
 import java.util.Spliterator;
 import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.RecursiveAction;
 
 public class TickParticleRecursiveAction<T extends Particle> extends RecursiveAction {
-	private static final int MAX_DEPTH = (int) Math.round(Math.log(HashCommon.nextPowerOfTwo(AsyncTickBehavior.THREADS)) / Math.log(2)) + 2;
+	private static final int MAX_DEPTH = Integer.SIZE - Integer.numberOfLeadingZeros(AsyncTickBehavior.THREADS - 1) + 2;
 	private final ParticleGroup<?> group;
 	private final Spliterator<T> spliterator;
 	private final int depth;
 	private final boolean isGpu;
+	private final Set<Particle> syncParticles;
 
-	private TickParticleRecursiveAction(ParticleGroup<?> group, Spliterator<T> spliterator, int depth, boolean isGpu) {
+	private TickParticleRecursiveAction(ParticleGroup<?> group, Spliterator<T> spliterator, int depth, boolean isGpu, Set<Particle> syncParticles) {
 		this.group = group;
 		this.spliterator = spliterator;
 		this.depth = depth;
 		this.isGpu = isGpu;
+		this.syncParticles = syncParticles;
 	}
 
-	public static <T extends Particle> void execute(ParticleGroup<?> group, Spliterator<T> spliterator, boolean isGpu) {
-		new TickParticleRecursiveAction<>(group, spliterator, 0, isGpu).compute();
+	public static <T extends Particle> void execute(ParticleGroup<?> group, Spliterator<T> spliterator, boolean isGpu, Set<Particle> syncParticles) {
+		new TickParticleRecursiveAction<>(group, spliterator, 0, isGpu, syncParticles).compute();
 	}
 
 	@Override
 	public void compute() {
+		compute(spliterator, depth);
+	}
+
+	private void compute(Spliterator<T> spliterator, int depth) {
 		Spliterator<T> sub;
 		if (spliterator.estimateSize() > 192 && depth < MAX_DEPTH && (sub = spliterator.trySplit()) != null) {
-			ForkJoinTask<Void> left = new TickParticleRecursiveAction<>(group, sub, depth + 1, isGpu).fork();
-			ForkJoinTask<Void> right = new TickParticleRecursiveAction<>(group, spliterator, depth + 1, isGpu).fork();
-			left.join();
+			ForkJoinTask<Void> right = new TickParticleRecursiveAction<>(group, spliterator, depth + 1, isGpu, syncParticles).fork();
+			try {
+				compute(sub, depth + 1);
+			} catch (Throwable failure) {
+				right.quietlyJoin();
+				throw failure;
+			}
 			right.join();
 		} else {
-			spliterator.forEachRemaining(particle -> {
-				if (!particle.isAlive()) {
-					// This is to be compatible with e.g. Figura mod
-					// Trust JIT
-					Utils.DUMMY_ITERATOR.remove();
-					return;
+			try {
+				spliterator.forEachRemaining(this::tickParticle);
+			} catch (StopTick ignored) {
+			}
+		}
+	}
+
+	private void tickParticle(T particle) {
+		if (!particle.isAlive()) {
+			return;
+		}
+		if (syncParticles != null && syncParticles.contains(particle)) {
+			return;
+		}
+		// Skip the first tick after the particle is added to the queue.
+		// GPU particles don't skip the first tick, but skip the first refresh.
+		// skip the first refresh will fix black destruction gpu particles.
+		if (isGpu || !((ParticleAddon) particle).asyncparticles$isTicked()) {
+			try {
+				group.tickParticle(particle);
+			} catch (Throwable t) {
+				if (AsyncTickBehavior.getInstance().getExceptionHandler().onTickParticleException(particle, t)) {
+					throw new StopTick();
 				}
-				ParticleAddon particleAddon = (ParticleAddon) particle;
-				boolean isSyncParticle = ((ParticleGroupAddition) group).asyncparticles$isSyncParticle(particle);
-				// Skip the first tick after the particle is added to the queue.
-				// GPU particles don't skip the first tick, but skip the first refresh.
-				// skip the first refresh will fix black destruction gpu particles.
-				boolean shouldTick = !isSyncParticle && (!particleAddon.asyncparticles$isTicked() || isGpu);
-				if (shouldTick) {
-					try {
-						group.tickParticle(particle);
-					} catch (Throwable t) {
-						if (AsyncTickBehavior.getInstance().getExceptionHandler().onTickParticleException(particle, t)) {
-							return;
-						}
-					}
-					particleAddon.asyncparticles$setTicked();
-				}
-				if (!isSyncParticle) {
-					((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
-				}
-			});
+			}
+			if (isGpu) {
+				return;
+			}
+			((ParticleAddon) particle).asyncparticles$setTicked();
+			((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
+		}
+	}
+
+	private static final class StopTick extends RuntimeException {
+		private StopTick() {
+			super(null, null, false, false);
 		}
 	}
 }

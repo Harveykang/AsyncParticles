@@ -11,14 +11,17 @@ import net.minecraft.world.phys.AABB;
 public class FabricPlatform implements Platform {
 	private static final MappingsImpl mappings = new MappingsImpl();
 
+	@Override
 	public boolean isForge() {
 		return false;
 	}
 
+	@Override
 	public boolean isClient() {
 		return ModListHelperImpl.isClient();
 	}
 
+	@Override
 	public boolean isModLoaded(String modId) {
 		return ModListHelperImpl.isModLoaded(modId);
 	}
@@ -33,14 +36,17 @@ public class FabricPlatform implements Platform {
 		return isModLoaded(modId);
 	}
 
-	public boolean versionCheck(String modId, String minInclusive, String maxExclusive) {
-		return ModListHelperImpl.versionCheck(modId, minInclusive, maxExclusive);
+	@Override
+	public boolean versionCheck(String modId, String minVersion, boolean minInclusive, String maxVersion, boolean maxInclusive) {
+		return ModListHelperImpl.versionCheck(modId, minVersion, minInclusive, maxVersion, maxInclusive);
 	}
 
+	@Override
 	public String versionToString(String modId) {
 		return ModListHelperImpl.versionToString(modId);
 	}
 
+	@Override
 	public boolean isDevelopmentEnvironment() {
 		return ModListHelperImpl.isDevelopmentEnvironment();
 	}

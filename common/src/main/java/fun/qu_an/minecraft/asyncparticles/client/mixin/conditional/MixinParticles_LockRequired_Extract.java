@@ -3,7 +3,7 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import fun.qu_an.minecraft.asyncparticles.client.addon.SpinLockProvider;
-import fun.qu_an.minecraft.asyncparticles.client.util.SpinLock;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SpinLock;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.state.QuadParticleRenderState;

@@ -10,7 +10,11 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.WeatherEffectRenderer;
 import net.minecraft.server.level.ParticleStatus;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(WeatherEffectRenderer.class)
 public class MixinWeatherEffectRenderer {
@@ -28,5 +32,11 @@ public class MixinWeatherEffectRenderer {
 		} else {
 			original.call(level, camera, ticks, particleStatus, weatherRadius);
 		}
+	}
+
+	@Redirect(method = "tickRainParticles", require = 0, expect = 0, at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/util/RandomSource;create(J)Lnet/minecraft/util/RandomSource;"))
+	private RandomSource asyncparticles$createRainRandom(long seed) {
+		return new SingleThreadedRandomSource(seed);
 	}
 }

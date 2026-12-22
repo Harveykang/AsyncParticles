@@ -1,5 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
+
 import java.net.URI;
 
 import static fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper.*;
@@ -13,8 +15,8 @@ public class AsyncParticlesClient {
 		if (!IS_CLIENT) {
 			return;
 		}
-		if (MORE_CULLING_LOADED) {
-//			MoreCullingCompat.init();
+		if (ImmPtlEarlyCompat.SEPARATE_ENGINES) {
+			throw new IllegalStateException("AsyncParticles is incompatible with Immersive Portals Continued because it uses a separate particle engine for each dimension.");
 		}
 	}
 }

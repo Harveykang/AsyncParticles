@@ -10,14 +10,18 @@ import net.minecraft.world.phys.AABB;
 @SuppressWarnings("unused")
 public class NeoForgePlatform implements Platform {
 	private static final Mappings.IMappings mappings = new MappingsImpl();
+
+	@Override
 	public boolean isForge() {
 		return true;
 	}
 
+	@Override
 	public boolean isClient() {
 		return ModListHelperImpl.isClient();
 	}
 
+	@Override
 	public boolean isModLoaded(String modId) {
 		return ModListHelperImpl.isModLoaded(modId);
 	}
@@ -32,14 +36,17 @@ public class NeoForgePlatform implements Platform {
 		return false;
 	}
 
-	public boolean versionCheck(String modId, String minInclusive, String maxExclusive) {
-		return ModListHelperImpl.versionCheck(modId, minInclusive, maxExclusive);
+	@Override
+	public boolean versionCheck(String modId, String minVersion, boolean minInclusive, String maxVersion, boolean maxInclusive) {
+		return ModListHelperImpl.versionCheck(modId, minVersion, minInclusive, maxVersion, maxInclusive);
 	}
 
+	@Override
 	public String versionToString(String modId) {
 		return ModListHelperImpl.versionToString(modId);
 	}
 
+	@Override
 	public boolean isDevelopmentEnvironment() {
 		return ModListHelperImpl.isDevelopmentEnvironment();
 	}

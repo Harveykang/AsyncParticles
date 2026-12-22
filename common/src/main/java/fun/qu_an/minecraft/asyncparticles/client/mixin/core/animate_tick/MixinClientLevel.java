@@ -9,7 +9,7 @@ import fun.qu_an.minecraft.asyncparticles.client.core.Phase;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.ParticleHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.LevelBundle;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -76,6 +76,7 @@ public abstract class MixinClientLevel {
 		if (ThreadUtil.isOnParticleThread()
 			&& AsyncTickBehavior.getInstance().shouldSyncAnimateTick(fluidState.getType())) {
 			BlockPos immutablePos = pos.immutable();
+			// FIXME: Pass the underwater culling flag to the main thread.
 			ThreadUtil.enqueueClientTask(() -> {
 				if (LevelBundle.isLevelAvailable(level)) {
 					original.call(fluidState, level, immutablePos, this.asyncparticles$getRandom());

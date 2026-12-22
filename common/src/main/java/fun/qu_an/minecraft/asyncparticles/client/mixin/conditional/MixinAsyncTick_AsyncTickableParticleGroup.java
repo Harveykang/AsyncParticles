@@ -7,14 +7,13 @@ import com.llamalad7.mixinextras.sugar.ref.LocalFloatRef;
 import fun.qu_an.minecraft.asyncparticles.client.addon.AsyncTickableParticleGroup;
 import fun.qu_an.minecraft.asyncparticles.client.addon.LightCachedParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
-import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickParticleGroupBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle.tick.MixinParticleGroup;
-import fun.qu_an.minecraft.asyncparticles.client.util.IterationSafeEvictingQueue;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.IterationSafeEvictingQueue;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceSet;
+import java.util.Set;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.*;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -36,10 +35,9 @@ import java.util.stream.Stream;
 	ElderGuardianParticleGroup.class
 })
 public abstract class MixinAsyncTick_AsyncTickableParticleGroup extends MixinParticleGroup implements AsyncTickableParticleGroup {
-	@SuppressWarnings("ConstantValue")
 	@Unique
-	private final boolean asyncparticles$canTickAsync = ConfigHelper.isAsyncParticleTick()
-		&& AsyncTickParticleGroupBehavior.canTickAsync((ParticleGroup<?>) (Object) this);
+	private final boolean asyncparticles$canTickAsync =
+		AsyncTickParticleGroupBehavior.canTickAsync((ParticleGroup<?>) (Object) this);
 	@Unique
 	private ReferenceSet<Particle> asyncparticles$syncParticles;
 	@Unique
@@ -128,7 +126,7 @@ public abstract class MixinAsyncTick_AsyncTickableParticleGroup extends MixinPar
 
 	@Override
 	public void asyncparticles$tickSyncParticles(boolean isGpu) {
-		ReferenceSet<Particle> syncParticles = isGpu ? asyncparticles$syncGpuParticles : asyncparticles$syncParticles;
+		Set<Particle> syncParticles = asyncparticles$getSyncParticles(isGpu);
 		if (syncParticles == null || syncParticles.isEmpty()) {
 			return;
 		}
@@ -142,7 +140,7 @@ public abstract class MixinAsyncTick_AsyncTickableParticleGroup extends MixinPar
 			}
 			try {
 				tickParticle(particle);
-				if (!(particle instanceof TrackingEmitter)) {
+				if (!isGpu && !(particle instanceof TrackingEmitter)) {
 					((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
 					((ParticleAddon) particle).asyncparticles$setTicked();
 				}
@@ -153,8 +151,7 @@ public abstract class MixinAsyncTick_AsyncTickableParticleGroup extends MixinPar
 	}
 
 	@Override
-	public boolean asyncparticles$isSyncParticle(Particle particle) {
-		return (asyncparticles$syncParticles != null && asyncparticles$syncParticles.contains(particle))
-			|| (asyncparticles$syncGpuParticles != null && asyncparticles$syncGpuParticles.contains(particle));
+	public Set<Particle> asyncparticles$getSyncParticles(boolean isGpu) {
+		return isGpu ? asyncparticles$syncGpuParticles : asyncparticles$syncParticles;
 	}
 }

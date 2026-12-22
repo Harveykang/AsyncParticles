@@ -30,9 +30,10 @@ public class MixinLevelRenderer {
 	                            boolean renderSky,
 	                            CallbackInfo ci) {
 		if (ConfigHelper.isGpuParticles()) {
-			GpuParticleBehavior.getInstance().beginFrame(deltaTracker.getGameTimeDeltaPartialTick(false));
+			float deltaPartialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
+			GpuParticleBehavior.getInstance().beginFrame(deltaPartialTick);
 			if (ConfigHelper.getComputeExecutionStage() == ComputeExecutionStage.LEVEL_EXTRACTION) {
-				GpuParticleBehavior.getInstance().compute();
+				GpuParticleBehavior.getInstance().compute(camera, deltaPartialTick);
 			}
 		}
 	}

@@ -38,7 +38,7 @@ import java.util.*;
  */
 public class MixinClassAdjusterApplication {
 	static final String MIXINS_JSON = ModListHelper.DEV_ENV ? "asyncparticles.target-modifier.mixins.json"
-		: ModListHelper.IS_FORGE ? "neoforge-asyncparticles.target-modifier.mixins"
+		: ModListHelper.IS_FORGE ? "neoforge-asyncparticles.target-modifier.mixins.json"
 		: "fabric-asyncparticles.target-modifier.mixins.json";
 	static final ILogger LOGGER = MixinService.getService().getLogger("asyncparticles-class-adjuster");
 	private static MixinClassAdjusterApplication INSTANCE;

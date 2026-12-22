@@ -3,7 +3,10 @@ package fun.qu_an.minecraft.asyncparticles.client.coremod;
 import com.bawnorton.mixinsquared.canceller.MixinCancellerRegistrar;
 import com.bawnorton.mixinsquared.ext.ExtensionRegistrar;
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particle_core.ParticleCoreEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.MixinConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.coremod.adjusters.*;
 import fun.qu_an.minecraft.asyncparticles.client.coremod.cancellers.AsyncParticlesMixinCanceller;
@@ -73,11 +76,17 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 		}
 		return switch (split[0]) {
 			case "conditional" -> switch (split[1]) {
-				case "MixinClassInstanceMultiMap_SafeClassInstanceMultiMap_On" -> MixinConfigHelper.isSafeClassInstanceMultiMap();
-				case "MixinClassInstanceMultiMap_SafeClassInstanceMultiMap_Off" -> !MixinConfigHelper.isSafeClassInstanceMultiMap();
+				case "MixinClassInstanceMultiMap_SafeEntityAccess_On",
+					 "MixinEntitySectionStorage_SafeEntityAccess_On",
+					 "MixinEntityLookup_SafeEntityAccess_On" ->
+					MixinConfigHelper.isSafeEntityAccess();
+				case "MixinClassInstanceMultiMap_SafeEntityAccess_Off" -> !MixinConfigHelper.isSafeEntityAccess();
+				case "MixinEntitySectionStorage_SafeEntityAccess_Off",
+					 "MixinEntityLookup_SafeEntityAccess_Off" ->
+					!ASYNC_LOADED && !MixinConfigHelper.isSafeEntityAccess();
 				case "MixinLevelChunk_SafeBlockEntityMap_On" -> MixinConfigHelper.isSafeBlockEntityMap();
 				case "MixinLevelChunk_SafeBlockEntityMap_Off" -> !MixinConfigHelper.isSafeBlockEntityMap();
-				case "MixinLegacyRandomSource" -> !ASYNC_LOADED;
+				case "MixinLegacyRandomSource_SafeLegacyRandom_On" -> !ASYNC_OVERRIDES_LEGACY_RANDOM && MixinConfigHelper.isSafeLegacyRandom();
 				default -> true;
 			};
 			case "fabric" -> switch (split[1]) {
@@ -85,23 +94,26 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 				case "compat" -> throw new IllegalStateException("Unknown fabric compat mixin: " + mixinClassName);
 				default -> throw new IllegalArgumentException("Unknown fabric mixin: " + mixinClassName);
 			};
-			case "core", "off_thread_access" -> true;
+			case "core" -> true;
+			case "off_thread_access" -> !ASYNC_OVERRIDES_LEGACY_RANDOM || !"MixinLegacyRandomSource".equals(split[1]);
 			case "compat" -> switch (split[1]) {
-				case "vulkanmod" -> VULKAN_MOD_LOADED;
+				case "vulkanmod" -> VULKAN_MOD_0_6;
 				case "beryl" -> BERYL_LOADED;
 				case "modernui" -> MODERN_UI_LOADED;
-				case "sodium" -> SODIUM_LOADED;
-				case "sodium_0_6" -> SODIUM_LOADED && versionCheck("sodium", "0.6", "0.7");
-				case "sodium_0_7" -> SODIUM_LOADED && versionCheck("sodium", "0.6.999999", "0.8");
 				case "sodium_extra" -> SODIUM_EXTRA_LOADED;
-				case "iris" -> IRIS_LOADED;
+				case "immersive_portals" -> ImmPtlEarlyCompat.AVAILABLE;
+				case "iris" -> IRIS_LOADED && (!"MixinParticleEngine".equals(split[2])
+					// MixinParticleEngine requires PARTICLE_IDS (Iris 1.12.5+).
+					|| classExists("net.irisshaders.iris.mixin.MixinParticleCreation"));
 				case "a_good_place" -> A_GOOD_PLACE_LOADED;
-				case "watut" -> WATUT_LOADED;
-				case "physicsmod" -> PHYSICSMOD_LOADED;
 				case "cloth_config" -> CLOTH_CONFIG_LOADED;
 				case "particlerain" -> PARTICLERAIN_LOADED;
-				case "immediatelyfast" -> IMMEDIATELY_FAST_LOADED;
-				case "figura" -> FIGURA_LOADED;
+				case "polytone" -> "safety".equals(split[2]) ? PolytoneEarlyCompat.SAFETY_ENABLED : PolytoneEarlyCompat.AVAILABLE;
+				case "particlestorm" -> ParticleStormEarlyCompat.SUPPORTED && switch (split[2]) {
+					case "MixinQuadParticleGroup_ImmPtl" -> ImmPtlEarlyCompat.AVAILABLE;
+					case "MixinMolangParticleInstance_LocalSpace" -> ParticleStormEarlyCompat.AVAILABLE || ImmPtlEarlyCompat.AVAILABLE;
+					default -> ParticleStormEarlyCompat.AVAILABLE;
+				};
 				case "cosycritters" -> COSYCRITTERS_LOADED;
 				case "particletweaks" -> PARTICLE_TWEAKS_LOADED;
 				default -> throw new IllegalStateException("Unknown compat mixin: " + mixinClassName);
