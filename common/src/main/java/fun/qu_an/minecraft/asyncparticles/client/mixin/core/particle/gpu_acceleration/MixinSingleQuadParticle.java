@@ -4,9 +4,15 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
+import fun.qu_an.minecraft.asyncparticles.client.compat.sodium.SodiumSpriteTracker;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.util.ARGB;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,6 +28,9 @@ public abstract class MixinSingleQuadParticle extends Particle implements GpuPar
 	protected MixinSingleQuadParticle(ClientLevel level, double x, double y, double z) {
 		super(level, x, y, z);
 	}
+
+	@Shadow
+	protected TextureAtlasSprite sprite;
 
 	@Shadow
 	public abstract float getQuadSize(float a);
@@ -72,8 +81,10 @@ public abstract class MixinSingleQuadParticle extends Particle implements GpuPar
 	}
 
 	@Override
-	public void asyncparticles$postTick(long address) {
-		// no-op
+	public void asyncparticles$postTick(long address, boolean appending) {
+		if (ModListHelper.SODIUM_LOADED) {
+			SodiumSpriteTracker.record(sprite);
+		}
 	}
 
 	@Override
@@ -107,15 +118,20 @@ public abstract class MixinSingleQuadParticle extends Particle implements GpuPar
 	}
 
 	@Override
-	public int asyncparticles$getGpuLightCoords(float partialTickTime) {
+	public int asyncparticles$getGpuLightCoords(float deltaPartialTick) {
 		if (!asyncparticles$isGpuLightGot) {
 			// A workaround for level light update latency
 			asyncparticles$isGpuLightGot = true;
 			return asyncparticles$getCachedLight();
 		}
 		try {
-			return getLightCoords(partialTickTime);
-		} catch (Exception ignore) {
+			return getLightCoords(deltaPartialTick);
+		} catch (Exception e) {
+			if (ThreadUtil.isOnParticleThread()) {
+				Diagnostic.onGetGpuLightFailure(e);
+			} else {
+				throw ExceptionUtil.toThrowDirectly(e);
+			}
 			return 0;
 		}
 	}

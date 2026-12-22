@@ -26,9 +26,4 @@ public interface AsyncTickableParticleGroup extends ParticleGroupAddition {
 	default void asyncparticles$addSyncGpuParticle(Particle particle) {
 		throw new AssertionError("Should be implemented");
 	}
-
-	@Override
-	default boolean asyncparticles$canTickAsync() {
-		throw new AssertionError("Should be implemented");
-	}
 }

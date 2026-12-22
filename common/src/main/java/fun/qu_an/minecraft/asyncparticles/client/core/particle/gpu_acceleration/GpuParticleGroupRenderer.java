@@ -1,12 +1,12 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration;
 
-import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import fun.qu_an.minecraft.asyncparticles.client.config.ComputeExecutionStage;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.feature.ParticleFeatureRenderer;
@@ -23,11 +23,23 @@ public class GpuParticleGroupRenderer implements SubmitNodeCollector.ParticleGro
 	private final QuadParticleRenderState.PreparedBuffers emptyBuffers =
 		new QuadParticleRenderState.PreparedBuffers(0, null, null);
 	private final RenderSystem.AutoStorageIndexBuffer quadIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
+	private final IParticleRenderer renderer;
 	private boolean translucent;
-	private ComputeResult result;
+	private ParticleLayout particleLayout;
 	private GpuBufferSlice dynamicTransforms;
-	private GpuBuffer indexBuffer;
-	private VertexFormat.IndexType indexType;
+	private int maxIndexCount;
+
+	public GpuParticleGroupRenderer() {
+		this(null);
+	}
+
+	public GpuParticleGroupRenderer(IParticleRenderer renderer) {
+		this.renderer = renderer;
+	}
+
+	private IParticleRenderer getRenderer() {
+		return renderer == null ? GpuParticleBehavior.getInstance().getRenderer() : renderer;
+	}
 
 	public static GpuParticleGroupRenderer getInstance() {
 		return instance;
@@ -41,26 +53,26 @@ public class GpuParticleGroupRenderer implements SubmitNodeCollector.ParticleGro
 	@Override
 	public QuadParticleRenderState.PreparedBuffers prepare(
 		ParticleFeatureRenderer.@NonNull ParticleBufferCache buffer, boolean translucent) {
-		if (!ConfigHelper.isGpuParticles()) {
+		IParticleRenderer renderer = getRenderer();
+		if (!ConfigHelper.isGpuParticles() || renderer == null || renderer.isShouldSkip()) {
 			return null;
 		}
 		if (ConfigHelper.getComputeExecutionStage() == ComputeExecutionStage.PARTICLE_RENDERING) {
-			GpuParticleBehavior.getInstance().compute();
+			renderer.compute(Minecraft.getInstance().gameRenderer.getMainCamera(), GpuParticleBehavior.getInstance().getPartialTicks());
 		}
-		ComputeResult result = GpuParticleBehavior.getInstance().ensureComputeReady();
-		if (result == null) {
+		ParticleLayout particleLayout = renderer.awaitCompute();
+		if (particleLayout == null) {
 			return null;
 		}
 
-		this.result = result;
+		this.particleLayout = particleLayout;
 		this.translucent = translucent;
 
 		this.dynamicTransforms = RenderSystem.getDynamicUniforms()
 			.writeTransform(RenderSystem.getModelViewMatrix(), new Vector4f(1.0F, 1.0F, 1.0F, 1.0F), new Vector3f(), new Matrix4f());
 
-		this.indexBuffer = quadIndexBuffer.getBuffer(result.maxIndexCount());
-		this.indexType = quadIndexBuffer.type();
-
+		maxIndexCount = particleLayout.maxIndexCount();
+		quadIndexBuffer.getBuffer(maxIndexCount);
 		return emptyBuffers;
 	}
 
@@ -69,15 +81,18 @@ public class GpuParticleGroupRenderer implements SubmitNodeCollector.ParticleGro
 	                   ParticleFeatureRenderer.@NonNull ParticleBufferCache bufferCache,
 	                   @NonNull RenderPass renderPass,
 	                   @NonNull TextureManager textureManager) {
-		renderPass.setVertexBuffer(0, result.buffer());
+		IParticleRenderer renderer = getRenderer();
+		renderPass.setVertexBuffer(0, renderer.getVertexBuffer());
 		renderPass.setUniform("DynamicTransforms", dynamicTransforms);
-		renderPass.setIndexBuffer(indexBuffer, indexType);
-		for (ComputeResult.ParticleSlice slice : result.slices()) {
+		renderPass.setIndexBuffer(quadIndexBuffer.getBuffer(maxIndexCount), quadIndexBuffer.type());
+		IParticleBatchStrategy batchStrategy = renderer.getBatchStrategy();
+		for (ParticleLayout.Slice slice : particleLayout.slices().values()) {
 			SingleQuadParticle.Layer layer = slice.layer();
-			if (translucent != layer.translucent()) {
+			if (translucent != layer.translucent()
+				|| particleLayout.slices().get(batchStrategy.renderKey(layer)) != slice) {
 				continue;
 			}
-			renderPass.setPipeline(GpuParticlePipelines.of(layer.pipeline(), () -> translucent));
+			renderPass.setPipeline(GpuParticlePipelines.of(layer.pipeline(), translucent));
 			AbstractTexture texture = textureManager.getTexture(layer.textureAtlasLocation());
 			renderPass.bindTexture("Sampler0", texture.getTextureView(), texture.getSampler());
 
@@ -86,10 +101,9 @@ public class GpuParticleGroupRenderer implements SubmitNodeCollector.ParticleGro
 	}
 
 	public void clear() {
-		result = null;
+		particleLayout = null;
 		translucent = false;
 		dynamicTransforms = null;
-		indexBuffer = null;
-		indexType = null;
+		maxIndexCount = 0;
 	}
 }

@@ -36,7 +36,8 @@ public class MixinMinecraft {
 		if (ConfigHelper.isAsyncParticleTick()) {
 			((ParticleEngineAddon) instance).asyncparticles$switchToDeferredQueue();
 		} else {
-			instance.tick();
+			// Enter the particle phase so GPU processing stays enabled during synchronous ticks.
+			AsyncTickBehavior.getInstance().tickParticleEngine(instance);
 		}
 	}
 }

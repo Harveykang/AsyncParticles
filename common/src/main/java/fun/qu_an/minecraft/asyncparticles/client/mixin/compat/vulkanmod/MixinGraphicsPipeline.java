@@ -53,6 +53,7 @@ public class MixinGraphicsPipeline {
 							posDescription.format(106);
 							posDescription.offset(offset);
 							offset += 12;
+							break label62;
 						case 4:
 							posDescription.format(VK10.VK_FORMAT_R32G32B32A32_SFLOAT);
 							posDescription.offset(offset);

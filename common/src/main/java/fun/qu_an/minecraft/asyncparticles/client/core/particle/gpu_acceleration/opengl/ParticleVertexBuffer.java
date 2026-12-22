@@ -1,11 +1,9 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl;
 
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
-import org.lwjgl.opengl.GL15C;
-import org.lwjgl.opengl.GL30C;
+import org.lwjgl.opengl.*;
 
 import java.nio.ByteBuffer;
-import java.util.Objects;
 
 public class ParticleVertexBuffer {
 	public final int vao;
@@ -63,7 +61,6 @@ public class ParticleVertexBuffer {
 		return mapRange(0, size, invalidateBufferBit);
 	}
 
-	@SuppressWarnings("PointlessBitwiseExpression")
 	public ByteBuffer mapRange(int offset, int size, boolean invalidateBufferBit) {
 		if (offset + size > this.size) {
 			throw new IllegalArgumentException("Range exceeds buffer size: " + (offset + size) + " > " + this.size);
@@ -71,17 +68,14 @@ public class ParticleVertexBuffer {
 		if (mapped) {
 			throw new IllegalStateException("Buffer is already mapped");
 		}
-		ByteBuffer buf = Backends.gl.glMapBufferRange(vbo,
-			offset, size,
-			GL30C.GL_MAP_WRITE_BIT |
-				(invalidateBufferBit ? GL30C.GL_MAP_INVALIDATE_BUFFER_BIT : 0) |
-				GL30C.GL_MAP_FLUSH_EXPLICIT_BIT |
-//				GL30C.GL_MAP_UNSYNCHRONIZED_BIT |
-				0,
-			this.oldBuffer);
+		int flags = GL30C.GL_MAP_WRITE_BIT | GL30C.GL_MAP_FLUSH_EXPLICIT_BIT
+			| (invalidateBufferBit ? GL30C.GL_MAP_INVALIDATE_BUFFER_BIT : 0);
+		ByteBuffer buf = Backends.gl.glMapBufferRange(vbo, offset, size, flags, oldBuffer);
+		if (buf == null) {
+			throw MappingFailure.mappingFailure(this, offset, size, flags);
+		}
 		mapped = true;
 		mapOffset = offset;
-		Objects.requireNonNull(buf);
 		return this.oldBuffer = buf;
 	}
 
@@ -147,5 +141,17 @@ public class ParticleVertexBuffer {
 
 	public boolean isMapped() {
 		return mapped;
+	}
+
+	public ByteBuffer getOldBuffer() {
+		return oldBuffer;
+	}
+
+	public int getMapOffset() {
+		return mapOffset;
+	}
+
+	public int getUsage() {
+		return usage;
 	}
 }

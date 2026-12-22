@@ -24,7 +24,7 @@ public class MixinLevelRenderer {
 		if (ConfigHelper.isGpuParticles()) {
 			GpuParticleBehavior.getInstance().beginFrame(deltaPartialTick);
 			if (ConfigHelper.getComputeExecutionStage() == ComputeExecutionStage.LEVEL_EXTRACTION) {
-				GpuParticleBehavior.getInstance().compute();
+				GpuParticleBehavior.getInstance().compute(camera, deltaPartialTick);
 			}
 		}
 	}

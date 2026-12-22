@@ -1,7 +1,7 @@
 # AsyncParticles
 
 - It will remain in the beta stage in the future to alert potential mod conflict issues.
-  - Not yet compatible with Particle Core.
+- Now compatible with Particle Core(v20.1+).
 - Now compatible with Valkyrien Skies v2.4.
 - Now support for GPU acceleration.(v20.1.0a+)
 - Create contraptions can now block vanilla weather.(v20.1.0a+)
@@ -85,13 +85,13 @@ If you’re unsure how to identify or fix the issue, please open a [GitHub Issue
 - Create: Aeronautics
 - Valkyrien Skies
 - Particle Rain
+- Particle Core
 - Simple Weather
 - ...
 
 ### ❌ Incompatible
 - OptiFine
 - MadParticle
-- Particle Core
 
 ## Credits
 

@@ -2,19 +2,19 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle.tick;
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.*;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.TaskHelper;
+import fun.qu_an.minecraft.asyncparticles.client.core.TaskHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.BusyWaitEvictingQueue;
 import net.minecraft.client.particle.*;
 import net.minecraft.util.profiling.Profiler;
 import org.spongepowered.asm.mixin.*;
 
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Queue;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 
 @Mixin(value = ParticleEngine.class, priority = 500)
 public abstract class MixinParticleEngine implements ParticleEngineAddon {
@@ -79,42 +79,40 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 		}
 
 		if (!particlesToAdd.isEmpty()) {
-			// Write like this to be compatible with e.g. Spectrum mod
-			//noinspection ForLoopReplaceableByForEach
-			for (Iterator<Particle> iterator = particlesToAdd.iterator(); iterator.hasNext(); ) {
-				particle = iterator.next();
-				ParticleGroup<?> group = this.particles.computeIfAbsent(particle.getGroup(), type -> {
-					ParticleGroup<?> particleGroup = createParticleGroup(type);
-					if (asyncAll && ((ParticleGroupAddition) particleGroup).asyncparticles$canTickAsync()) {
-						AsyncTickBehavior.getInstance().getTickTaskManager()
-							.addTask(() -> ((ParticleGroupAddition) particleGroup).asyncparticles$tickParticles(false));
+			BusyWaitEvictingQueue<Particle> pending = (BusyWaitEvictingQueue<Particle>) particlesToAdd;
+			asyncparticles$switchToDeferredQueue();
+			try (var ignored = pending.lock()) {
+				while ((particle = pending.pollNoLock()) != null) {
+					ParticleGroup<?> group = this.particles.computeIfAbsent(particle.getGroup(), type -> {
+						ParticleGroup<?> particleGroup = createParticleGroup(type);
+						if (ModListHelper.FABRIC_PORTING_LIB_BASE_LOADED) {
+							asyncparticle$addRenderType(type);
+						}
+						return particleGroup;
+					});
+					// add to sync queue only if async tick enabled, gpu only disabled, and particle class is sync
+					if (tickAsync
+						&& ((ParticleGroupAddition) group).asyncparticles$canTickAsync()
+						&& tickBehavior.shouldSync(particle)) {
+						if (ConfigHelper.isGpuParticles() && GpuParticleBehavior.getInstance().canRenderFast(particle)) {
+							((AsyncTickableParticleGroup) group).asyncparticles$addSyncGpuParticle(particle);
+						} else if (asyncAll) {
+							((AsyncTickableParticleGroup) group).asyncparticles$addSyncParticle(particle);
+						}
 					}
-					return particleGroup;
-				});
-				// add to sync queue only if async tick enabled, gpu only disabled, and particle class is sync
-				if (tickAsync
-					&& ((ParticleGroupAddition) group).asyncparticles$canTickAsync()
-//					&& ConfigHelper.isAsyncTickParticle() // tested in asyncparticles$canTickAsync()
-					&& tickBehavior.shouldSync(((ParticleAddon) particle).asyncparticles$getRealClass())) {
-					if (ConfigHelper.isGpuParticles() && GpuParticleBehavior.getInstance().canRenderFast(particle)) {
-						((AsyncTickableParticleGroup) group).asyncparticles$addSyncGpuParticle(particle);
-					} else if (asyncAll) {
-						((AsyncTickableParticleGroup) group).asyncparticles$addSyncParticle(particle);
-					}
+					group.add(particle);
 				}
-				group.add(particle);
+			} finally {
+				asyncparticles$switchToTickQueue();
+				if (!tickBehavior.isParticlePhase()) {
+					asyncparticles$addDefers();
+				}
 			}
-			particlesToAdd.clear();
 		}
 	}
 
 	@Unique
-	private static  <K, V> void asyncparticles$forEach(Map<K, V> i, BiConsumer<K, V> f) {
-		i.forEach(f);
-	}
-
-	@Unique
-	private static  <E> void asyncparticles$forEach(Iterable<E> i, Consumer<E> f) {
+	private static <K, V> void asyncparticles$forEach(Map<K, V> i, BiConsumer<K, V> f) {
 		i.forEach(f);
 	}
 }

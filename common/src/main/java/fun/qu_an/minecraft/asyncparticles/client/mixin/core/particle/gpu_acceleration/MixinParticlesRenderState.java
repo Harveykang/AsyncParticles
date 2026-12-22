@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class MixinParticlesRenderState {
 	@Inject(method = "submit", at = @At("RETURN"))
 	private void onSubmit(SubmitNodeStorage submitNodeStorage, CameraRenderState camera, CallbackInfo ci) {
-		if (ConfigHelper.isGpuParticles() && !GpuParticleBehavior.getInstance().getOrCreateRenderer().isShouldSkip()) {
+		if (ConfigHelper.isGpuParticles() && GpuParticleBehavior.getInstance().hasGpuSnapshot()) {
 			submitNodeStorage.submitParticleGroup(GpuParticleGroupRenderer.getInstance());
 		}
 	}

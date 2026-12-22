@@ -5,6 +5,8 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import com.mojang.logging.LogUtils;
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backend;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
@@ -15,7 +17,6 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Contract;
 import org.slf4j.Logger;
 
@@ -25,7 +26,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -61,12 +61,14 @@ public class AsyncParticlesConfig {
 	public static Set<String> tick$syncParticleClasses = new LinkedHashSet<>();
 	public static boolean rendering$gpuAcceleration;
 	public static boolean rendering$appendNewParticlesToRenderer;
+	public static boolean rendering$shrinkGpuParticleBuffers;
 	public static ComputeExecutionStage rendering$computeExecutionStage;
 	public static boolean rendering$tickRendererOnMainThread;
-	public static RainEffect valkyrienSkies$rainEffect;
-	public static boolean valkyrienSkies$fixParticleLights;
-	public static RainEffect create$rainEffect;
-	public static int create$tickRainBlockingRange;
+	public static boolean polytone$asyncTick;
+	public static boolean polytone$gpuOnlyAsyncTick;
+	public static boolean polytone$gpuRendering;
+	public static boolean particleStorm$gpuRendering;
+
 	public static boolean mobile$multiDrawWorkaround;
 
 	static {
@@ -263,16 +265,16 @@ public class AsyncParticlesConfig {
 		Particle particle = new Particle();
 		Tick tick = new Tick();
 		Rendering rendering = new Rendering();
-		ValkyrienSkies valkyrienSkies = new ValkyrienSkies();
-		Create create = new Create();
+		Polytone polytone = new Polytone();
+		ParticleStorm particleStorm = new ParticleStorm();
 		Mobile mobile = new Mobile();
 
 		void flat() {
 			particle.flat();
 			tick.flat();
 			rendering.flat();
-			valkyrienSkies.flat();
-			create.flat();
+			polytone.flat();
+			particleStorm.flat();
 			mobile.flat();
 		}
 
@@ -280,14 +282,9 @@ public class AsyncParticlesConfig {
 			particle.fold();
 			tick.fold();
 			rendering.fold();
-			valkyrienSkies.fold();
-			create.fold();
+			polytone.fold();
+			particleStorm.fold();
 			mobile.fold();
-		}
-
-		@Override
-		public int hashCode() {
-			return Objects.hash(particle, tick, rendering, valkyrienSkies, create, mobile);
 		}
 
 		static class Particle {
@@ -302,7 +299,7 @@ public class AsyncParticlesConfig {
 			boolean cullUnderwaterParticleType = true;
 
 			private void flat() {
-				particle$particleLimit = Mth.clamp(particleLimit, MIN_PARTICLE_LIMIT, MAX_PARTICLE_LIMIT);
+				particle$particleLimit = Math.clamp(particleLimit, MIN_PARTICLE_LIMIT, MAX_PARTICLE_LIMIT);
 				particle$cleanupStrategy = requireNonNullElse(cleanupStrategy, ParticleCleanupStrategy.PARALLEL_WITH_TICK);
 				particle$parallelQueueRemoval = parallelQueueRemoval;
 				particle$parallelQueueEviction = parallelQueueEviction;
@@ -324,7 +321,7 @@ public class AsyncParticlesConfig {
 			private Tick() {
 			}
 
-			boolean animationTickMode = true;
+			boolean animationTickMode = !ModListHelper.IMMERSIVE_PORTALS_LOADED && !ModListHelper.PARTICLE_STORM_LOADED;
 			ParticleAsyncMode particleAsyncMode = ParticleAsyncMode.SEQUENTIAL;
 			boolean gpuOnlyAsyncParticleTick = false;
 			boolean tickWeatherAsync = !ModListHelper.PHYSICSMOD_LOADED;
@@ -336,15 +333,20 @@ public class AsyncParticlesConfig {
 
 			{
 				syncParticleClasses.add("pigcart.particlerain.particle.BlockDisplayParticle");
+				syncParticleClasses.add("org.mesdag.particlestorm.particle.MolangParticleInstance");
+				syncParticleClasses.add("com.goby56.wakes.particle.custom.SplashPlaneParticle");
+				syncParticleClasses.add("com.leclowndu93150.wakes.particle.custom.SplashPlaneParticle");
+				syncParticleClasses.add("com.endertech.minecraft.mods.adchimneys.particles.ModernSmokeParticle$Instance");
 			}
 
 			private void flat() {
-				tick$asyncAnimateTick = animationTickMode;
-				tick$particleAsyncMode = requireNonNullElse(particleAsyncMode, ParticleAsyncMode.SEQUENTIAL);
+				tick$asyncAnimateTick = !ModListHelper.IMMERSIVE_PORTALS_LOADED && !ModListHelper.PARTICLE_STORM_LOADED && animationTickMode;
+				tick$particleAsyncMode = (ModListHelper.POLYTONE_LOADED || ModListHelper.PHYSICSMOD_LOADED) && particleAsyncMode == ParticleAsyncMode.SPLIT
+					? ParticleAsyncMode.SEQUENTIAL : requireNonNullElse(particleAsyncMode, ParticleAsyncMode.SEQUENTIAL);
 				tick$gpuOnlyAsyncParticleTick = gpuOnlyAsyncParticleTick;
 				tick$tickWeatherAsync = tickWeatherAsync && !ModListHelper.PHYSICSMOD_LOADED;
 				tick$deferredTextureTick = deferredTextureTick && !ModListHelper.AXIOM_LOADED;
-				tick$failPerSecLimit = Mth.clamp(failPerSecLimit, 0, 256);
+				tick$failPerSecLimit = Math.clamp(failPerSecLimit, 0, 256);
 				tick$suppressCME = suppressCME;
 				tick$syncAnimationClasses = new LinkedHashSet<>(syncAnimationClasses);
 				tick$syncParticleClasses = new LinkedHashSet<>(syncParticleClasses);
@@ -369,13 +371,17 @@ public class AsyncParticlesConfig {
 
 			boolean gpuAcceleration = Backends.supportsGpuAcceleration();
 			boolean appendNewParticlesToRenderer = true;
-			ComputeExecutionStage computeExecutionStage = ComputeExecutionStage.LEVEL_RENDERING;
+			boolean shrinkGpuParticleBuffers = true;
+			ComputeExecutionStage computeExecutionStage = ImmPtlEarlyCompat.AVAILABLE || Backends.backend == Backend.OPENGL_ON_ES
+				? ComputeExecutionStage.PARTICLE_RENDERING : ComputeExecutionStage.LEVEL_RENDERING;
 			public boolean tickRendererOnMainThread = false;
 
 			private void flat() {
 				rendering$gpuAcceleration = gpuAcceleration && Backends.supportsGpuAcceleration();
 				rendering$appendNewParticlesToRenderer = appendNewParticlesToRenderer;
-				rendering$computeExecutionStage = requireNonNullElse(computeExecutionStage, ComputeExecutionStage.LEVEL_RENDERING);
+				rendering$shrinkGpuParticleBuffers = shrinkGpuParticleBuffers;
+				rendering$computeExecutionStage = ImmPtlEarlyCompat.AVAILABLE || Backends.backend == Backend.OPENGL_ON_ES
+					? ComputeExecutionStage.PARTICLE_RENDERING : requireNonNullElse(computeExecutionStage, ComputeExecutionStage.LEVEL_RENDERING);
 				rendering$tickRendererOnMainThread = tickRendererOnMainThread;
 
 			}
@@ -383,44 +389,45 @@ public class AsyncParticlesConfig {
 			private void fold() {
 				gpuAcceleration = rendering$gpuAcceleration;
 				appendNewParticlesToRenderer = rendering$appendNewParticlesToRenderer;
+				shrinkGpuParticleBuffers = rendering$shrinkGpuParticleBuffers;
 				computeExecutionStage = rendering$computeExecutionStage;
 				tickRendererOnMainThread = rendering$tickRendererOnMainThread;
 			}
 		}
 
-		static class ValkyrienSkies {
-			private ValkyrienSkies() {
+		static class Polytone {
+			private Polytone() {
 			}
 
-			RainEffect rainEffect = RainEffect.STATIONARY;
-			boolean fixParticleLights = true;
+			boolean asyncTick = true;
+			boolean gpuOnlyAsyncTick = false;
+			boolean gpuRendering = true;
 
 			private void flat() {
-				valkyrienSkies$rainEffect = requireNonNullElse(rainEffect, RainEffect.STATIONARY);
-				valkyrienSkies$fixParticleLights = fixParticleLights;
+				polytone$asyncTick = asyncTick;
+				polytone$gpuOnlyAsyncTick = gpuOnlyAsyncTick;
+				polytone$gpuRendering = gpuRendering;
 			}
 
 			private void fold() {
-				rainEffect = valkyrienSkies$rainEffect;
-				fixParticleLights = valkyrienSkies$fixParticleLights;
+				asyncTick = polytone$asyncTick;
+				gpuOnlyAsyncTick = polytone$gpuOnlyAsyncTick;
+				gpuRendering = polytone$gpuRendering;
 			}
 		}
 
-		static class Create {
-			private Create() {
+		static class ParticleStorm {
+			private ParticleStorm() {
 			}
 
-			RainEffect rainEffect = RainEffect.ALWAYS;
-			int tickRainBlockingRange = ModListHelper.PARTICLERAIN_LOADED ? 32 : 16;
+			boolean gpuRendering = true;
 
 			private void flat() {
-				create$rainEffect = requireNonNullElse(rainEffect, RainEffect.ALWAYS);
-				create$tickRainBlockingRange = Mth.clamp(tickRainBlockingRange, 10, 512);
+				particleStorm$gpuRendering = gpuRendering;
 			}
 
 			private void fold() {
-				rainEffect = create$rainEffect;
-				tickRainBlockingRange = create$tickRainBlockingRange;
+				gpuRendering = particleStorm$gpuRendering;
 			}
 		}
 
