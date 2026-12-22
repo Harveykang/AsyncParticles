@@ -1,12 +1,13 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle.gpu_acceleration;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleGroup;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import net.minecraft.client.particle.ParticleGroup;
 import net.minecraft.client.particle.SingleQuadParticle;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,13 +17,11 @@ import java.util.Queue;
 
 @Mixin(ParticleGroup.class)
 public abstract class MixinParticleGroup {
-	@WrapOperation(method = "isEmpty", at = @At(value = "INVOKE", target = "Ljava/util/Queue;isEmpty()Z"))
-	private boolean wrapIsEmpty(Queue<?> instance, Operation<Boolean> original) {
-		boolean call = original.call(instance);
-		if (!ConfigHelper.isGpuParticles() || !(this instanceof GpuParticleGroup gpuParticleGroup)) {
-			return call;
-		}
-		return gpuParticleGroup.asyncparticles$getGpuParticles().isEmpty() && call;
+	@ModifyExpressionValue(method = "isEmpty", at = @At(value = "INVOKE", target = "Ljava/util/Queue;isEmpty()Z"))
+	private boolean isEmpty(boolean original) {
+		return original && (!ConfigHelper.isGpuParticles()
+			|| !(this instanceof GpuParticleGroup group)
+			|| group.asyncparticles$getGpuParticles().isEmpty());
 	}
 
 	@ModifyExpressionValue(method = "add", at = @At(value = "INVOKE", target = "Ljava/util/Queue;size()I"))
@@ -35,7 +34,7 @@ public abstract class MixinParticleGroup {
 
 	@WrapOperation(method = "add", at = @At(value = "INVOKE", target = "Ljava/util/Queue;add(Ljava/lang/Object;)Z"))
 	private boolean wrapAddToQueue(Queue<?> instance, Object particle, Operation<Boolean> original) {
-		if (ConfigHelper.isGpuParticles()
+		if (ConfigHelper.isGpuParticles() && AsyncTickBehavior.getInstance().isParticlePhase()
 			&& this instanceof GpuParticleGroup gpuParticleGroup
 			&& particle instanceof SingleQuadParticle sqp
 			&& GpuParticleBehavior.getInstance().canRenderFast(sqp)) {
@@ -45,12 +44,11 @@ public abstract class MixinParticleGroup {
 		return original.call(instance, particle);
 	}
 
-	@WrapMethod(method = "size")
-	private int wrapSize(Operation<Integer> original) {
-		int call = original.call();
-		if (!ConfigHelper.isGpuParticles() || !(this instanceof GpuParticleGroup gpuParticleGroup)) {
-			return call;
+	@ModifyReturnValue(method = "size", at = @At("RETURN"))
+	private int size(int original) {
+		if (ConfigHelper.isGpuParticles() && this instanceof GpuParticleGroup group) {
+			return original + group.asyncparticles$getGpuParticles().size();
 		}
-		return gpuParticleGroup.asyncparticles$getGpuParticles().size() + call;
+		return original;
 	}
 }

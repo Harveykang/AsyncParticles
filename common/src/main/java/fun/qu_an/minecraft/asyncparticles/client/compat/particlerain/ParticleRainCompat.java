@@ -1,11 +1,18 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat.particlerain;
 
-import java.util.concurrent.atomic.AtomicInteger;
+import pigcart.particlerain.ParticleSpawner;
+
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 
 public class ParticleRainCompat {
-	public static final AtomicInteger particleCount = new AtomicInteger();
+	public static final VarHandle PARTICLE_COUNT;
 
-	public static void onParticleEngineClear() {
-		particleCount.set(0);
+	static {
+		try {
+			PARTICLE_COUNT = MethodHandles.lookup().findStaticVarHandle(ParticleSpawner.class, "particleCount", int.class);
+		} catch (ReflectiveOperationException e) {
+			throw new ExceptionInInitializerError(e);
+		}
 	}
 }

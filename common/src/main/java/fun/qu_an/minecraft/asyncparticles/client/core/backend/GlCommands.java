@@ -1,6 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.backend;
 
-import com.mojang.blaze3d.opengl.GlStateManager;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import org.lwjgl.opengl.*;
 
@@ -58,7 +57,7 @@ public abstract class GlCommands {
 
 		@Override
 		public void glMultiDrawArrays(int mode, int[] first, int[] count) {
-			if (ConfigHelper.mobileCompatMultiDraw()) {
+			if (ConfigHelper.mobileMultiDrawWorkaround()) {
 				for (int i = 0; i < first.length; i++) {
 					GL11C.glDrawArrays(mode, first[i], count[i]);
 				}

@@ -4,8 +4,10 @@ import com.mojang.blaze3d.systems.DeviceInfo;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vulkan.VulkanDevice;
-import fun.qu_an.minecraft.asyncparticles.client.util.MemStackUtil;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormShader;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleTransformFeedbackShader;
+import fun.qu_an.minecraft.asyncparticles.client.util.MemStackUtil;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GLCapabilities;
@@ -125,8 +127,11 @@ public class Backends {
 	}
 
 	public static void init() {
-		if (isGl()) {
+		if (isGl() && glTf.isSupported()) {
 			ParticleTransformFeedbackShader.init();
+			if (ParticleStormEarlyCompat.AVAILABLE) {
+				ParticleStormShader.init();
+			}
 		}
 	}
 

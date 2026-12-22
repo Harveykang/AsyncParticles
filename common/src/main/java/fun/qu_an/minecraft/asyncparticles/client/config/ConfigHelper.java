@@ -1,5 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.config;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormDiagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 
 import java.util.List;
@@ -9,7 +11,7 @@ import static fun.qu_an.minecraft.asyncparticles.client.config.AsyncParticlesCon
 
 public class ConfigHelper {
 	public static boolean isAsyncAnimateTick() {
-		return tick$asyncAnimateTick && !Diagnostic.isTemporaryDisableAnimationTick();
+		return !PolytoneEarlyCompat.DISABLED && tick$asyncAnimateTick && !Diagnostic.isTemporaryDisableAnimationTick();
 	}
 
 	public static boolean particleLightCache() {
@@ -21,7 +23,8 @@ public class ConfigHelper {
 	}
 
 	public static boolean isAsyncParticleTick() {
-		return tick$particleAsyncMode != ParticleAsyncMode.DISABLE && !Diagnostic.isTemporaryDisableAsyncParticleTick();
+		return !PolytoneEarlyCompat.DISABLED && tick$particleAsyncMode != ParticleAsyncMode.DISABLE
+			&& !Diagnostic.isTemporaryDisableAsyncParticleTick();
 	}
 
 	public static boolean isSplitParticleTick() {
@@ -41,7 +44,7 @@ public class ConfigHelper {
 	}
 
 	public static boolean isTickWeatherAsync() {
-		return tick$tickWeatherAsync && !Diagnostic.isTemporaryDisableAsyncRainTick();
+		return !PolytoneEarlyCompat.DISABLED && tick$tickWeatherAsync && !Diagnostic.isTemporaryDisableAsyncRainTick();
 	}
 
 	public static boolean isDeferredTextureTick() {
@@ -53,7 +56,7 @@ public class ConfigHelper {
 			.stream()
 			.map(className -> {
 				try {
-					return Class.forName(className);
+					return Class.forName(className, false, ConfigHelper.class.getClassLoader());
 				} catch (ClassNotFoundException e) {
 					return null;
 				}
@@ -67,7 +70,7 @@ public class ConfigHelper {
 			.stream()
 			.map(className -> {
 				try {
-					return Class.forName(className);
+					return Class.forName(className, false, ConfigHelper.class.getClassLoader());
 				} catch (ClassNotFoundException e) {
 					return null;
 				}
@@ -81,11 +84,15 @@ public class ConfigHelper {
 	}
 
 	public static boolean isParallelQueueRemoval() {
-		return particle$parallelQueueRemoval;
+		return !PolytoneEarlyCompat.DISABLED && particle$parallelQueueRemoval;
 	}
 
 	public static boolean isParallelQueueEviction() {
 		return false;
+	}
+
+	public static boolean isShrinkGpuParticleBuffers() {
+		return rendering$shrinkGpuParticleBuffers;
 	}
 
 	public static boolean isAppendNewParticlesToRenderer() {
@@ -96,7 +103,7 @@ public class ConfigHelper {
 		return tick$gpuOnlyAsyncParticleTick || Diagnostic.isTemporaryGpuOnlyAsyncParticleTick();
 	}
 
-	public static boolean mobileCompatMultiDraw() {
+	public static boolean mobileMultiDrawWorkaround() {
 		return mobile$multiDrawWorkaround;
 	}
 
@@ -105,10 +112,26 @@ public class ConfigHelper {
 	}
 
 	public static boolean isTickRendererOnMainThread() {
-		return rendering$tickRendererOnMainThread;
+		return PolytoneEarlyCompat.DISABLED || rendering$tickRendererOnMainThread;
 	}
 
 	public static ParticleCleanupStrategy getParticleCleanupStrategy() {
 		return particle$cleanupStrategy;
+	}
+
+	public static boolean isPolytoneAsyncTick() {
+		return isAsyncParticleTick() && polytone$asyncTick;
+	}
+
+	public static boolean isPolytoneGpuRendering() {
+		return isPolytoneAsyncTick() && isGpuParticles() && polytone$gpuRendering;
+	}
+
+	public static boolean isPolytoneGpuOnlyAsyncTick() {
+		return isPolytoneGpuRendering() && polytone$gpuOnlyAsyncTick;
+	}
+
+	public static boolean isParticleStormGpuRendering() {
+		return particleStorm$gpuRendering && isGpuParticles() && !ParticleStormDiagnostic.isTemporaryDisableGpuParticles();
 	}
 }

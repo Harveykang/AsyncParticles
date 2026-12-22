@@ -1,17 +1,18 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.off_thread_access;
 
-import fun.qu_an.minecraft.asyncparticles.client.util.IterationSafeArrayList;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.AsyncReadArrayList;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.RealThreadLocalRandomSource;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
-import net.minecraft.world.level.levelgen.RandomSupport;
-import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.level.storage.WritableLevelData;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,6 +30,11 @@ public abstract class MixinClientLevel extends Level {
 	@Shadow
 	@Final
 	private List<AbstractClientPlayer> players;
+
+	@Mutable
+	@Shadow
+	@Final
+	private List<?> dragonParts;
 
 	@Shadow
 	public abstract void addEntity(Entity entity);
@@ -50,6 +56,7 @@ public abstract class MixinClientLevel extends Level {
 					this.addEntity(entity);
 				}
 			});
+			Diagnostic.onWorkerEntityLifecycle();
 		}
 	}
 
@@ -58,14 +65,25 @@ public abstract class MixinClientLevel extends Level {
 		if (ThreadUtil.isOnParticleThread()) {
 			ci.cancel();
 			ThreadUtil.enqueueClientTask(() -> this.removeEntity(id, removalReason));
+			Diagnostic.onWorkerEntityLifecycle();
+		}
+	}
+
+	@Inject(method = "destroyBlockProgress", at = @At("HEAD"), cancellable = true)
+	private void injectDestroyBlockProgress(int id, BlockPos pos, int progress, CallbackInfo ci) {
+		if (ThreadUtil.isOnParticleThread()) {
+			ci.cancel();
+			BlockPos immutablePos = pos.immutable();
+			ThreadUtil.enqueueClientTask(() -> this.destroyBlockProgress(id, immutablePos, progress));
 		}
 	}
 
 	@Inject(method = "<init>", at = @At("RETURN"))
 	private void onInit(CallbackInfo ci) {
-		players = new IterationSafeArrayList<>();
-		if (this.random.getClass() != SingleThreadedRandomSource.class) {
-			this.random = new SingleThreadedRandomSource(RandomSupport.generateUniqueSeed());
+		players = new AsyncReadArrayList<>(players, true, ThreadUtil::isOnMainThread);
+		dragonParts = new AsyncReadArrayList<>(dragonParts, true, ThreadUtil::isOnMainThread);
+		if (this.random.getClass() != RealThreadLocalRandomSource.class) {
+			this.random = new RealThreadLocalRandomSource(ThreadUtil::isOnMainThread);
 		}
 	}
 }

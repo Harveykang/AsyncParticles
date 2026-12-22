@@ -13,7 +13,8 @@ import org.spongepowered.asm.mixin.Mixin;
 public class MixinClientLevel {
 	@WrapMethod(method = "tickWeatherEffects")
 	private void wrapTickRain(Operation<Void> original) {
-		if (ConfigHelper.isTickWeatherAsync()) {
+		if (ConfigHelper.isTickWeatherAsync()
+			&& AsyncTickBehavior.getInstance().isTailTick()) {
 			AsyncTickBehavior.getInstance().addTaskEnsureLevelRunning(original::call, Diagnostic::errorAsyncWeatherTick, Phase.WEATHER_TICK);
 		} else {
 			original.call();

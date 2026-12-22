@@ -1,6 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.off_thread_access;
 
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.core.BlockPos;
 import org.spongepowered.asm.mixin.Mixin;
@@ -35,7 +35,8 @@ public abstract class MixinLevelExtractor {
 	public void injectSetBlockDirty(BlockPos pos, boolean reRenderOnMainThread, CallbackInfo ci) {
 		if (ThreadUtil.isOnParticleThread()) {
 			ci.cancel();
-			ThreadUtil.enqueueClientTask(() -> this.setBlockDirty(pos, reRenderOnMainThread));
+			BlockPos immutablePos = pos.immutable();
+			ThreadUtil.enqueueClientTask(() -> this.setBlockDirty(immutablePos, reRenderOnMainThread));
 		}
 	}
 

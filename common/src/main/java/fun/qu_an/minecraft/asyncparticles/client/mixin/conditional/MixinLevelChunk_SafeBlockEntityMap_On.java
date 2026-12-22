@@ -1,6 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -18,8 +18,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
-@Mixin(value = LevelChunk.class, priority = 1500)
+@Mixin(value = LevelChunk.class)
 public abstract class MixinLevelChunk_SafeBlockEntityMap_On extends ChunkAccess {
 	@Shadow
 	@Final
@@ -29,13 +30,16 @@ public abstract class MixinLevelChunk_SafeBlockEntityMap_On extends ChunkAccess 
 		super(chunkPos, upgradeData, levelHeightAccessor, palettedContainerFactory, l, levelChunkSections, blendingData);
 	}
 
-	@Inject(method = "<init>*", at = @At("RETURN"))
+	@Inject(method = {
+		"<init>(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/ChunkPos;)V",
+		"<init>(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/ChunkPos;Lnet/minecraft/world/level/chunk/UpgradeData;Lnet/minecraft/world/ticks/LevelChunkTicks;Lnet/minecraft/world/ticks/LevelChunkTicks;J[Lnet/minecraft/world/level/chunk/LevelChunkSection;Lnet/minecraft/world/level/chunk/LevelChunk$PostLoadProcessor;Lnet/minecraft/world/level/levelgen/blending/BlendingData;)V"
+	}, order = 1500, at = @At("RETURN"))
 	private void onInit1(CallbackInfo ci) {
 		if (level.isClientSide()) {
-			if (!(blockEntities instanceof ConcurrentHashMap)) {
+			if (!(blockEntities instanceof ConcurrentMap)) {
 				blockEntities = new ConcurrentHashMap<>(blockEntities);
 			}
-			if (!(pendingBlockEntities instanceof ConcurrentHashMap)) {
+			if (!(pendingBlockEntities instanceof ConcurrentMap)) {
 				pendingBlockEntities = new ConcurrentHashMap<>(pendingBlockEntities);
 			}
 		}
@@ -46,7 +50,7 @@ public abstract class MixinLevelChunk_SafeBlockEntityMap_On extends ChunkAccess 
 	private void onGetBlockEntity(BlockPos pos,
 								  LevelChunk.EntityCreationType creationType,
 								  CallbackInfoReturnable<BlockEntity> cir) {
-		if (level.isClientSide() && ThreadUtil.isOnParticleThread()) {
+		if (ThreadUtil.isOnParticleThread()) {
 			cir.setReturnValue(blockEntities.get(pos));
 		}
 	}
