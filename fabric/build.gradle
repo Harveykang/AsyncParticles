@@ -40,16 +40,17 @@ dependencies {
     compileOnly("me.shedaniel.cloth:cloth-config-fabric:26.3.158") {
         exclude(group: "net.fabricmc")
     }
-//    localRuntime("me.shedaniel.cloth:cloth-config-fabric:26.3.158") {
-//        exclude(group: "net.fabricmc")
-//    }
-    compileOnly 'maven.modrinth:modmenu:22.0.0-rc.1'
-    localRuntime 'maven.modrinth:modmenu:22.0.0-rc.1'
+    localRuntime("me.shedaniel.cloth:cloth-config-fabric:26.4.173") {
+        exclude(group: "net.fabricmc")
+    }
+    compileOnly 'maven.modrinth:modmenu:22.0.0-rc.2'
+    localRuntime 'maven.modrinth:modmenu:22.0.0-rc.2'
 
     /* Performance */
     localRuntime "maven.modrinth:sodium:mc26.4-0.9.4-fabric"
-//    localRuntime 'maven.modrinth:sodium-extra:mc26.4-0.9.8+fabric'
-    localRuntime 'maven.modrinth:iris:1.12.3+26.4-fabric'
+
+    /* Iris */
+    localRuntime 'maven.modrinth:iris:1.12.5+26.4.1-fabric'
     localRuntime "org.antlr:antlr4-runtime:4.13.1"
     localRuntime "io.github.douira:glsl-transformer:3.0.0-pre3"
     localRuntime "org.anarres:jcpp:1.4.14"
@@ -82,11 +83,7 @@ runClient {
         main {
             resources {
                 srcDirs += "../common/src/main/resources"
-//                srcDirs += "../common_legacy_mod_compat/src/main/resources"
             }
         }
-    }
-    if (vk_debug == 'true') {
-        args += '--vulkanValidation'
     }
 }

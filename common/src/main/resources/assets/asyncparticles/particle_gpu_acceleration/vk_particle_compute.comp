@@ -2,36 +2,42 @@
 layout(local_size_x = 64) in;
 
 // === SSBO bindings ===
-// Binding 0: source buffer (RAW_PARTICLE, 17 ints per particle)
+// Binding 0: source buffer (RAW_PARTICLE)
 layout(std430, binding = 0) readonly buffer SourceBuf { int src_data[]; };
 
-// Binding 1: target buffer (IDENTITY_PARTICLE, 44 ints per particle = 4 vertices * 11 ints)
+// Binding 1: target buffer
 layout(std430, binding = 1) writeonly buffer TargetBuf { int dst_data[]; };
 
 // Binding 2: one record per workgroup: srcBase, dstBase, count
 layout(std430, binding = 2) readonly buffer GroupTableBuf { int group_data[]; };
 
-// === Push constants (matches Java: 10 floats = 40 bytes) ===
+layout(constant_id = 0) const bool PORTAL_CLIPPING = false;
+layout(constant_id = 1) const bool HAS_PARTICLE_ID = false;
+
+// === Push constants ===
 layout(push_constant) uniform PushConstants {
     float uPartialTick;
     float uCameraLeft_x, uCameraLeft_y, uCameraLeft_z;
     float uCameraUp_x, uCameraUp_y, uCameraUp_z;
     float uPartialCameraPos_x, uPartialCameraPos_y, uPartialCameraPos_z;
+    uint batch[PORTAL_CLIPPING ? 5 : 1];
 } pc;
 
-// === Source layout: RAW_PARTICLE (68 bytes = 17 ints per particle) ===
-#define SRC_STRIDE 17u
+// === Source layout: RAW_PARTICLE ===
 #define SRC_OFF_OPOS 0u
-#define SRC_OFF_POS  3u
+#define SRC_OFF_POS 3u
 #define SRC_OFF_SIZES 6u
-#define SRC_OFF_OUV0 8u
-#define SRC_OFF_UV0 10u
+#define SRC_OFF_UV_MIN 8u
+#define SRC_OFF_UV_MAX 10u
 #define SRC_OFF_OCOLOR 12u
 #define SRC_OFF_COLOR 13u
-#define SRC_OFF_LIGHT 14u
-#define SRC_OFF_ROLLS 15u
+#define SRC_OFF_ROLLS 14u
+#define SRC_OFF_LIGHT 16u
+#define SRC_OFF_PARTICLE_ID 17u
+#define SRC_OFF_CENTER (SRC_OFF_PARTICLE_ID + (HAS_PARTICLE_ID ? 1u : 0u))
+#define SRC_STRIDE (SRC_OFF_CENTER + (PORTAL_CLIPPING ? 3u : 0u))
 
-// === Target layout: IDENTITY_PARTICLE (44 bytes = 11 ints per vertex) ===
+// === Target layout: IDENTITY_PARTICLE ===
 #define DST_VERTEX_STRIDE 11u
 #define DST_OFF_POS 0u
 #define DST_OFF_UV0 3u
@@ -52,14 +58,18 @@ vec4 unpackColor(int packed) {
     );
 }
 
-ivec2 unpackLight(int packed) {
-    return ivec2(
-        int(packed << 16) >> 16,
-        packed >> 16
-    );
+ivec2 readLightData(uint srcBase) {
+    int packedLight = src_data[srcBase + SRC_OFF_LIGHT];
+    if (HAS_PARTICLE_ID) {
+        int particleId = src_data[srcBase + SRC_OFF_PARTICLE_ID];
+        return ivec2(packedLight, particleId);
+    }
+    int blockLight = bitfieldExtract(packedLight, 0, 16);
+    int skyLight = bitfieldExtract(packedLight, 16, 16);
+    return ivec2(blockLight, skyLight);
 }
 
-void writeVertex(uint dstBase, vec3 pos, vec2 uv, vec4 col, ivec2 light) {
+void writeVertex(uint dstBase, vec3 pos, vec2 uv, vec4 col, ivec2 lightData) {
     dst_data[dstBase + DST_OFF_POS + 0] = floatBitsToInt(pos.x);
     dst_data[dstBase + DST_OFF_POS + 1] = floatBitsToInt(pos.y);
     dst_data[dstBase + DST_OFF_POS + 2] = floatBitsToInt(pos.z);
@@ -69,12 +79,12 @@ void writeVertex(uint dstBase, vec3 pos, vec2 uv, vec4 col, ivec2 light) {
     dst_data[dstBase + DST_OFF_COLOR + 1] = floatBitsToInt(col.g);
     dst_data[dstBase + DST_OFF_COLOR + 2] = floatBitsToInt(col.b);
     dst_data[dstBase + DST_OFF_COLOR + 3] = floatBitsToInt(col.a);
-    dst_data[dstBase + DST_OFF_UV2 + 0] = light.x;
-    dst_data[dstBase + DST_OFF_UV2 + 1] = light.y;
+    dst_data[dstBase + DST_OFF_UV2 + 0] = lightData.x;
+    dst_data[dstBase + DST_OFF_UV2 + 1] = lightData.y;
 }
 
 void main() {
-    uint groupBase = gl_WorkGroupID.x * GROUP_RECORD_STRIDE;
+    uint groupBase = (pc.batch[0] + gl_WorkGroupID.x) * GROUP_RECORD_STRIDE;
     uint count = uint(group_data[groupBase + GROUP_OFF_COUNT]);
     uint localIdx = gl_LocalInvocationID.x;
     if (localIdx >= count) {
@@ -92,20 +102,31 @@ void main() {
                       uintBitsToFloat(src_data[srcBase + SRC_OFF_POS + 2]));
     vec2 sizes = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_SIZES + 0]),
                       uintBitsToFloat(src_data[srcBase + SRC_OFF_SIZES + 1]));
-    vec2 uvMin = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_OUV0 + 0]),
-                      uintBitsToFloat(src_data[srcBase + SRC_OFF_OUV0 + 1]));
-    vec2 uvMax = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_UV0 + 0]),
-                      uintBitsToFloat(src_data[srcBase + SRC_OFF_UV0 + 1]));
+    vec2 uvMin = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_UV_MIN + 0]),
+                      uintBitsToFloat(src_data[srcBase + SRC_OFF_UV_MIN + 1]));
+    vec2 uvMax = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_UV_MAX + 0]),
+                      uintBitsToFloat(src_data[srcBase + SRC_OFF_UV_MAX + 1]));
     vec4 oCol  = unpackColor(src_data[srcBase + SRC_OFF_OCOLOR]);
     vec4 col   = unpackColor(src_data[srcBase + SRC_OFF_COLOR]);
-    ivec2 light = unpackLight(src_data[srcBase + SRC_OFF_LIGHT]);
+    ivec2 lightData = readLightData(srcBase);
     vec2 rolls = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_ROLLS + 0]),
                       uintBitsToFloat(src_data[srcBase + SRC_OFF_ROLLS + 1]));
 
     // --- identical math to gl_particle_transformfeedback.vert ---
-    vec3 p = mix(oPos, pos, pc.uPartialTick) + vec3(pc.uPartialCameraPos_x, pc.uPartialCameraPos_y, pc.uPartialCameraPos_z);
+    vec3 p = mix(oPos, pos, pc.uPartialTick);
     float nroll = -mix(rolls.x, rolls.y, pc.uPartialTick);
     float size = mix(sizes.x, sizes.y, pc.uPartialTick);
+    if (PORTAL_CLIPPING) {
+        vec3 center = vec3(intBitsToFloat(src_data[srcBase + SRC_OFF_CENTER + 0]),
+                           intBitsToFloat(src_data[srcBase + SRC_OFF_CENTER + 1]),
+                           intBitsToFloat(src_data[srcBase + SRC_OFF_CENTER + 2]));
+        vec4 plane = uintBitsToFloat(uvec4(pc.batch[1], pc.batch[2], pc.batch[3], pc.batch[4]));
+        center += p - pos;
+        if (dot(plane.xyz, center) + plane.w <= 0.0) {
+            size = 0.0;
+        }
+    }
+    p += vec3(pc.uPartialCameraPos_x, pc.uPartialCameraPos_y, pc.uPartialCameraPos_z);
     vec4 color = mix(oCol, col, pc.uPartialTick);
 
     float ss = sin(nroll) * size;
@@ -120,8 +141,8 @@ void main() {
     uint outIdx = dstParticleBase + localIdx;
     uint dstBase = outIdx * 4u * DST_VERTEX_STRIDE;
 
-    writeVertex(dstBase +  0u, p - c, uvMax,                  color, light);
-    writeVertex(dstBase + 11u, p - d, vec2(uvMax.x, uvMin.y), color, light);
-    writeVertex(dstBase + 22u, p + c, uvMin,                  color, light);
-    writeVertex(dstBase + 33u, p + d, vec2(uvMin.x, uvMax.y), color, light);
+    writeVertex(dstBase, p - c, uvMax,                  color, lightData);
+    writeVertex(dstBase + DST_VERTEX_STRIDE, p - d, vec2(uvMax.x, uvMin.y), color, lightData);
+    writeVertex(dstBase + 2u * DST_VERTEX_STRIDE, p + c, uvMin,                  color, lightData);
+    writeVertex(dstBase + 3u * DST_VERTEX_STRIDE, p + d, vec2(uvMin.x, uvMax.y), color, lightData);
 }

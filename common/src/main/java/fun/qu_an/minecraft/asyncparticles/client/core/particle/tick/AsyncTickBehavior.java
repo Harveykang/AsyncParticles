@@ -4,30 +4,38 @@ import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleGroup;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleEngineAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleGroupAddition;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.DevRuntimeDebug;
+import fun.qu_an.minecraft.asyncparticles.client.config.MixinConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.ParticleCleanupStrategy;
 import fun.qu_an.minecraft.asyncparticles.client.core.Phase;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.TaskHelper;
+import fun.qu_an.minecraft.asyncparticles.client.core.TaskHelper;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticleBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
-import fun.qu_an.minecraft.asyncparticles.client.util.IterationSafeEvictingQueue;
-import fun.qu_an.minecraft.asyncparticles.client.util.ParticleThreadLocal;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.IterationSafeEvictingQueue;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.*;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Util;
+import net.minecraft.world.TickRateManager;
 import net.minecraft.world.entity.Entity;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import oshi.ffm.SystemInfo;
 import oshi.hardware.CentralProcessor;
 
-import java.util.Collection;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
@@ -65,7 +73,7 @@ public class AsyncTickBehavior {
 	private Consumer<String> debugConsumer;
 	private boolean particlePhase;
 	private final AtomicLong timeUsageNano = new AtomicLong(0L);
-	private volatile LevelBundle levelBundle;
+	private LevelBundle levelBundle;
 
 	{
 		AtomicInteger workerCount = new AtomicInteger(1);
@@ -82,6 +90,7 @@ public class AsyncTickBehavior {
 	private final TickExceptionHandler exceptionHandler = new TickExceptionHandler(this);
 	private boolean reloadLater;
 	private boolean isTailTick;
+	private boolean lastFrozenStep;
 
 	private final Set<Class<?>> syncAnimationTypes = new ReferenceOpenHashSet<>();
 	private final Set<Class<?>> syncParticleTypes = new ReferenceOpenHashSet<>();
@@ -142,34 +151,61 @@ public class AsyncTickBehavior {
 
 	public void preTick(boolean isTailTick) {
 		tickTaskHelper.waitForCompletion(exceptionHandler::tickExceptionally);
+		tryReload();
 		this.isTailTick = isTailTick;
-		if (ConfigHelper.isAsyncParticleTick()) {
-			if (!LevelBundle.isLevelRunning()) {
-				return;
+		if (!LevelBundle.isLevelRunning()) {
+			lastFrozenStep = false;
+			return;
+		}
+		TickRateManager tickRate = Minecraft.getInstance().level.tickRateManager();
+		boolean frozen = tickRate.isFrozen();
+		// Minecraft.tick() consumes the current step after this hook.
+		int remainingSteps = frozen ? tickRate.frozenTicksToRun() : 0;
+		lastFrozenStep = remainingSteps == 1;
+		if (frozen && remainingSteps <= 0) {
+			// Before Minecraft.tick(), runsNormally() still describes the previous tick.
+			if (tickRate.runsNormally() && ConfigHelper.isGpuParticles()) {
+				GpuParticleBehavior.getInstance().publishFrozenSnapshot();
 			}
-			if (ConfigHelper.getParticleCleanupStrategy() == ParticleCleanupStrategy.PARALLEL_WITH_TICK) {
-				if (cleanupTaskHelper.isRunning()) {
-					cleanupTaskHelper.waitForCompletion(ExceptionUtil::toThrowDirectly);
-				}
-				prepareCleanupTasks(cleanupTaskHelper);
-				cleanupTaskHelper.submitAll();
+			return;
+		}
+		this.isTailTick = isTailTick || frozen;
+		if (ConfigHelper.isAsyncParticleTick() && ConfigHelper.getParticleCleanupStrategy() == ParticleCleanupStrategy.PARALLEL_WITH_TICK) {
+			if (cleanupTaskHelper.isRunning()) {
+				cleanupTaskHelper.waitForCompletion(ExceptionUtil::toThrowDirectly);
 			}
+			prepareCleanupTasks(cleanupTaskHelper);
+			cleanupTaskHelper.submitAll();
 		}
 	}
 
-	public void prepareCleanupTasks(TaskHelper taskHelper) {
+	public void prepareCleanupTasks(@Nullable TaskHelper taskHelper) {
 		Minecraft mc = Minecraft.getInstance();
-		Collection<ParticleGroup<?>> groups = mc.particleEngine.particles.values();
-		for (ParticleGroup<?> group : groups) {
-			if (!groups.isEmpty()) {
-				taskHelper.addTask(((ParticleGroupAddition) group)::asyncparticles$removeDeadParticles);
+		if (PolytoneEarlyCompat.AVAILABLE) {
+			PolytoneCompat.updateFrustum(mc);
+		}
+		for (ParticleGroup<?> group : mc.particleEngine.particles.values()) {
+			if (group.isEmpty()) {
+				continue;
+			}
+			ParticleGroupAddition addon = (ParticleGroupAddition) group;
+			if (taskHelper == null) {
+				addon.asyncparticles$removeDeadParticles();
+			} else {
+				taskHelper.addTask(addon::asyncparticles$removeDeadParticles);
 			}
 		}
 		Queue<TrackingEmitter> trackingEmitters = mc.particleEngine.trackingEmitters;
 		if (!trackingEmitters.isEmpty()) {
-			taskHelper.addTask(() -> doEmittersRemoveIf(trackingEmitters));
+			if (taskHelper == null) {
+				doEmittersRemoveIf(trackingEmitters);
+			} else {
+				taskHelper.addTask(() -> doEmittersRemoveIf(trackingEmitters));
+			}
 		}
-		taskHelper.groupTasks(true);
+		if (taskHelper != null) {
+			taskHelper.groupTasks(true);
+		}
 	}
 
 	public void doEmittersRemoveIf(Queue<? extends TrackingEmitter> queue) {
@@ -179,27 +215,27 @@ public class AsyncTickBehavior {
 		doRemoveIf(queue, p -> !p.isAlive());
 	}
 
-	public void doParticlesRemoveIf(Queue<? extends Particle> particles) {
+	public void doParticlesRemoveIf(ParticleEngine engine, Queue<? extends Particle> particles, boolean isGpu) {
 		if (particles.isEmpty()) {
 			return;
 		}
-		ParticleEngine engine = Minecraft.getInstance().particleEngine;
 		doRemoveIf(particles, p -> {
-			boolean b = shouldRemove(p);
+			boolean b = isGpu ? !p.isAlive() : shouldRemove(p);
 			if (b) {
 				p.getParticleLimit().ifPresent(options -> engine.updateCount(options, -1));
+			} else if (PolytoneEarlyCompat.AVAILABLE && isGpu && !isParticlePhase()) {
+				PolytoneCompat.notifyInFrustum(p);
 			}
 			return b;
 		});
 	}
 
-	public void doRemoveIf(Queue<? extends Particle> particles, Predicate<? super Particle> shouldRemove) {
-		if (ConfigHelper.isParallelQueueRemoval()) {
-			((IterationSafeEvictingQueue<? extends Particle>) particles)
-				.parallelRemoveIf(shouldRemove,
-					ConfigHelper.isParallelQueueEviction(),
-					AsyncTickBehavior.THREADS,
-					EXECUTOR);
+	public <T extends Particle> void doRemoveIf(Queue<T> particles, Predicate<? super T> shouldRemove) {
+		if (ConfigHelper.isParallelQueueRemoval() && particles instanceof IterationSafeEvictingQueue<T> iseq) {
+			iseq.parallelRemoveIf(shouldRemove,
+				ConfigHelper.isParallelQueueEviction(),
+				AsyncTickBehavior.THREADS,
+				EXECUTOR);
 		} else {
 			particles.removeIf(shouldRemove);
 		}
@@ -216,13 +252,15 @@ public class AsyncTickBehavior {
 		boolean levelRunning = levelAvailable && !mc.isPaused();
 		ParticleEngineAddon particleEngineAddon = (ParticleEngineAddon) mc.particleEngine;
 		particleEngineAddon.asyncparticles$switchToTickQueue();
-		if (!levelRunning || !isTailTick()) {
+		boolean levelTicked = levelRunning && level.tickRateManager().runsNormally();
+		if (!levelRunning || (levelTicked && !isTailTick())) {
 			particleEngineAddon.asyncparticles$discardParticlesToAdd();
 			if (!levelAvailable) {
 				tickTaskHelper.disposeTasks();
 				return;
 			}
-		} else {
+		}
+		if (levelTicked && isTailTick()) {
 			tryDebug();
 			tickTaskHelper.groupTasks(false);
 			if (ConfigHelper.isAsyncParticleTick()) {
@@ -232,23 +270,9 @@ public class AsyncTickBehavior {
 					cleanupTaskHelper.submitAll();
 					cleanupTaskHelper.waitForCompletion(ExceptionUtil::toThrowDirectly);
 				} else if (cleanupStrategy == ParticleCleanupStrategy.MAIN_THREAD) {
-					Collection<ParticleGroup<?>> groups = mc.particleEngine.particles.values();
-					for (ParticleGroup<?> group : groups) {
-						if (!groups.isEmpty()) {
-							((ParticleGroupAddition) group).asyncparticles$removeDeadParticles();
-						}
-					}
-					Queue<TrackingEmitter> trackingEmitters = mc.particleEngine.trackingEmitters;
-					if (!trackingEmitters.isEmpty()) {
-						doEmittersRemoveIf(trackingEmitters);
-					}
+					prepareCleanupTasks(null);
 				}
-				particlePhase = true;
-				try {
-					mc.particleEngine.tick();
-				} finally {
-					particlePhase = false;
-				}
+				tickParticleEngine(mc.particleEngine);
 			}
 		}
 		tickTaskHelper.submitAll(() -> {
@@ -278,34 +302,45 @@ public class AsyncTickBehavior {
 		}
 	}
 
+	@SuppressWarnings("ConstantValue")
 	private void reload() { // Redirect to clearParticles
-		Minecraft.getInstance().particleEngine.clearParticles();
+		ParticleEngine particleEngine = Minecraft.getInstance().particleEngine;
+		if (particleEngine != null) {
+			particleEngine.clearParticles();
+		}
 	}
 
 	public void awaitParticleTasks() {
 		tickTaskHelper.waitForCompletion(exceptionHandler::tickExceptionally);
 		cleanupTaskHelper.waitForCompletion(ExceptionUtil::toThrowDirectly);
+		if (PolytoneEarlyCompat.AVAILABLE) {
+			PolytoneCompat.awaitTicks();
+		}
 	}
 
 	public void reset() {
 		awaitParticleTasks();
+		lastFrozenStep = false;
 		tickTaskHelper.disposeTasks();
 		cleanupTaskHelper.disposeTasks();
 		syncAnimationTypes.clear();
 		syncAnimationTypes.addAll(ConfigHelper.getSyncAnimationClassesTick());
 		syncParticleTypes.clear();
 		syncParticleTypes.addAll(ConfigHelper.getSyncParticleClassesTick());
+		if (!MixinConfigHelper.isSafeEntityAccess()) {
+			syncParticleTypes.add(VibrationSignalParticle.class);
+		}
 	}
 
 	public void debugLater(Consumer<String> consumer) {
 		debugConsumer = consumer;
 	}
 
-	void tryDebug() {
+	public void tryDebug() {
 		if (debugConsumer == null) {
 			return;
 		}
-		debugConsumer.accept(String.format("""
+		debugConsumer.accept("""
 			[AsyncParticles Debug]
 			last tick duration: %.3f ms,
 			particle task count: %d,
@@ -314,7 +349,8 @@ public class AsyncTickBehavior {
 			%s,
 			particles to add size: %d
 			sync particle types: %s,
-			Backend: %s"""
+			Backend: %s
+			%s"""
 			.formatted(
 				timeUsageNano.getAcquire() / 1000000d,
 				tickTaskHelper.taskCount(),
@@ -332,14 +368,19 @@ public class AsyncTickBehavior {
 					})),
 				Minecraft.getInstance().particleEngine.particlesToAdd.size(),
 				syncParticleTypes.stream().map(Class::getName).toList(),
-				Backends.debugInfo()
-			)));
+				Backends.debugInfo(),
+				ParticleStormEarlyCompat.AVAILABLE ? ParticleStormCompat.debugInfo() : ""
+			));
 
 		debugConsumer = null;
 	}
 
-	public boolean shouldSync(Class<?> aClass) {
-		return syncParticleTypes.contains(aClass) || DevRuntimeDebug.isSyncAllParticles();
+	public boolean shouldSync(Particle particle) {
+		return syncParticleTypes.contains(((ParticleAddon) particle).asyncparticles$getRealClass())
+			|| DevRuntimeDebug.isSyncAllParticles()
+			|| (ModListHelper.PARTICLE_STORM_LOADED && ParticleStormEarlyCompat.shouldSync(particle))
+			|| (ModListHelper.POLYTONE_LOADED && (PolytoneEarlyCompat.AVAILABLE
+				? PolytoneCompat.shouldSync(particle) : PolytoneEarlyCompat.isCustomParticle(particle)));
 	}
 
 	public boolean shouldSyncAnimateTick(Object block) {
@@ -348,6 +389,10 @@ public class AsyncTickBehavior {
 
 	public boolean isTailTick() {
 		return isTailTick;
+	}
+
+	public boolean isLastFrozenStep() {
+		return lastFrozenStep;
 	}
 
 	public ExecutorService getExecutor() {
@@ -360,6 +405,15 @@ public class AsyncTickBehavior {
 
 	public TaskHelper getCleanupTaskManager() {
 		return cleanupTaskHelper;
+	}
+
+	public void tickParticleEngine(ParticleEngine engine) {
+		particlePhase = true;
+		try {
+			engine.tick();
+		} finally {
+			particlePhase = false;
+		}
 	}
 
 	public boolean isParticlePhase() {

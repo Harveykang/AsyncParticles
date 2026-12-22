@@ -1,8 +1,8 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
-import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
-import fun.qu_an.minecraft.asyncparticles.client.util.ThreadUtil;
-import fun.qu_an.minecraft.asyncparticles.client.util.TrackedWriteMap;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.EntityStorageHelper;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.CheckedSingleWriterMap;
+import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -19,7 +19,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(value = LevelChunk.class, priority = 1500)
+import java.util.concurrent.ConcurrentMap;
+
+@Mixin(value = LevelChunk.class)
 public abstract class MixinLevelChunk_SafeBlockEntityMap_Off extends ChunkAccess {
 	@Shadow
 	@Final
@@ -30,23 +32,28 @@ public abstract class MixinLevelChunk_SafeBlockEntityMap_Off extends ChunkAccess
 	}
 
 	@Inject(method = "getBlockEntity(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/chunk/LevelChunk$EntityCreationType;)Lnet/minecraft/world/level/block/entity/BlockEntity;",
-		at = @At("HEAD"), cancellable = true)
+		order = 500, at = @At("HEAD"), cancellable = true)
 	private void onGetBlockEntity(BlockPos pos,
-	                              LevelChunk.EntityCreationType creationType,
-	                              CallbackInfoReturnable<BlockEntity> cir) {
-		if (level.isClientSide() && ThreadUtil.isOnParticleThread()) {
+								  LevelChunk.EntityCreationType creationType,
+								  CallbackInfoReturnable<BlockEntity> cir) {
+		if (ThreadUtil.isOnParticleThread()) {
 			cir.setReturnValue(blockEntities.get(pos));
 		}
 	}
 
-	@Inject(method = "<init>*", at = @At("RETURN"))
+	@Inject(method = {
+		"<init>(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/ChunkPos;)V",
+		"<init>(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/ChunkPos;Lnet/minecraft/world/level/chunk/UpgradeData;Lnet/minecraft/world/ticks/LevelChunkTicks;Lnet/minecraft/world/ticks/LevelChunkTicks;J[Lnet/minecraft/world/level/chunk/LevelChunkSection;Lnet/minecraft/world/level/chunk/LevelChunk$PostLoadProcessor;Lnet/minecraft/world/level/levelgen/blending/BlendingData;)V"
+	}, order = 1500, at = @At("RETURN"))
 	private void onInit1(CallbackInfo ci) {
 		if (level.isClientSide()) {
-			if (!(blockEntities instanceof TrackedWriteMap)) {
-				blockEntities = new TrackedWriteMap<>(Diagnostic::illegalBlockEntityStorageAccess, blockEntities);
+			if (!(blockEntities instanceof CheckedSingleWriterMap) && !(blockEntities instanceof ConcurrentMap)) {
+				blockEntities = new CheckedSingleWriterMap<>(ThreadUtil::isOnMainThread, EntityStorageHelper::isBeWriteApproved,
+					false, blockEntities);
 			}
-			if (!(pendingBlockEntities instanceof TrackedWriteMap)) {
-				pendingBlockEntities = new TrackedWriteMap<>(Diagnostic::illegalBlockEntityStorageAccess, pendingBlockEntities);
+			if (!(pendingBlockEntities instanceof CheckedSingleWriterMap) && !(pendingBlockEntities instanceof ConcurrentMap)) {
+				pendingBlockEntities = new CheckedSingleWriterMap<>(ThreadUtil::isOnMainThread, EntityStorageHelper::isBeWriteApproved,
+					false, pendingBlockEntities);
 			}
 		}
 	}

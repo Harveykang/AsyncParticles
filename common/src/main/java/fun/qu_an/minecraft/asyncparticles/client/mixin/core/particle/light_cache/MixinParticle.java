@@ -6,7 +6,6 @@ import fun.qu_an.minecraft.asyncparticles.client.addon.LightCachedParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.core.GameUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.chunk.MissingPaletteEntryException;
@@ -51,7 +50,7 @@ public abstract class MixinParticle implements LightCachedParticleAddon {
 		BlockPos blockPos = GameUtil.SHARED_POS.get().set(x, y, z);
 		int light;
 		try {
-			light = level.hasChunkAt(blockPos) ? LightCoordsUtil.getLightCoords(level, blockPos) : 0;
+			light = level.hasChunkAt(blockPos) ? LightCoordsUtil.getLightCoords(level, blockPos) : LightCoordsUtil.FULL_SKY;
 		} catch (MissingPaletteEntryException ignore) {
 			// chunk not loaded yet maybe, ignore
 			light = 0;

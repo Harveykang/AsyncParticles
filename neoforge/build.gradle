@@ -28,13 +28,6 @@ configurations {
     }
 }
 
-repositories {
-    maven {
-        name = 'NeoForged'
-        url = 'https://maven.neoforged.net/releases'
-    }
-}
-
 dependencies {
     // MixinSquared's annotationProcessor MUST be registered BEFORE Mixin's one.
     compileOnly(annotationProcessor("com.github.bawnorton.mixinsquared:mixinsquared-common:0.3.7-beta.3"))
@@ -46,7 +39,14 @@ dependencies {
 
     /* APIs */
     compileOnly "me.shedaniel.cloth:cloth-config-neoforge:26.3.158"
+    localRuntime "me.shedaniel.cloth:cloth-config-neoforge:26.4.173"
 
+    /* Performance */
+    localRuntime 'maven.modrinth:sodium:mc26.4-0.9.4-neoforge'
+    localRuntime 'maven.modrinth:sodium-extra:mc26.4-0.9.9+neoforge'
+
+    /* Iris */
+    localRuntime "maven.modrinth:iris:1.12.5+26.4.1-neoforge"
 }
 
 import dev.architectury.at.io.AccessTransformFormats

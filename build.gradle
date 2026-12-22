@@ -37,8 +37,11 @@ subprojects {
             configureEach {
                 vmArg("-Dmixin.debug.export=true")
                 vmArg("-XX:+UseZGC")
-//              vmArg("-Dmixin.env.remapRefMap=true")
-//              vmArg("-Dmixin.env.refMapRemappingFile=${projectDir}/build/createSrgToMcp/output.srg")
+            }
+            client {
+                if (vk_debug == 'true') {
+                    programArguments.add('--vulkanValidation')
+                }
             }
         }
     }
@@ -54,7 +57,6 @@ subprojects {
         // Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
         // See https://docs.gradle.org/current/userguide/declaring_repositories.html
         // for more information about repositories.
-//        maven { url = "https://maven.parchmentmc.org" } // Parchment mappings
         maven {
             url = "https://api.modrinth.com/maven"
             name = "Modrinth"
@@ -98,6 +100,20 @@ subprojects {
         maven { // fzzy config
             name = "FzzyMaven"
             url = "https://maven.fzzyhmstrs.me/"
+        }
+        maven {
+            name = 'Confluence'
+            url = 'https://maven.confluence.ink/releases'
+            content { includeGroup 'org.mesdag' }
+        }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    url = 'https://maven.gegy.dev'
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeGroup 'dev.lambdaurora.lambdynamiclights' }
         }
     }
 
