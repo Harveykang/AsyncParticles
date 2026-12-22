@@ -46,7 +46,6 @@ public class AsyncParticlesMixinPluginForge implements IMixinConfigPlugin {
 						case "v1_4_x" -> !FORGE_PARTICLE_STORM_LATER_THAN_1_5_0;
 						case "v1_5_0" -> FORGE_PARTICLE_STORM_LATER_THAN_1_5_0 && !FORGE_PARTICLE_STORM_LATER_THAN_1_5_4;
 						case "MixinMolangParticleEngine" -> !FORGE_PARTICLE_STORM_LATER_THAN_1_5_4;
-						case "MixinMolangParticleManager" -> FORGE_PARTICLE_STORM_LATER_THAN_1_5_4;
 						default -> true;
 					};
 				case "create" -> FORGE_CREATE_LOADED;

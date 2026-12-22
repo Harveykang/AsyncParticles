@@ -1,4 +1,4 @@
-package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.forge.particlestorm;
+package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.particlestorm;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEngineAddon;

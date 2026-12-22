@@ -135,7 +135,7 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 			float[] size = snapshot.asyncparticles$getBillboardSize();
 			float width;
 			float height;
-			if (ModListHelper.FABRIC_PARTICLE_STORM_LOADED) {
+			if (ParticleStormEarlyCompat.VANILLA_ENGINE) {
 				width = size == null || size.length < 2 ? particle.getQuadSize(0f) : Math.abs(size[0]);
 				height = size == null || size.length < 2 ? particle.getQuadSize(0f) : Math.abs(size[1]);
 				if (width <= 1.0e-4f || height <= 1.0e-4f) {
@@ -145,11 +145,12 @@ public final class ParticleStormPipeline implements IGlParticlePipeline<Particle
 					}
 				}
 			} else {
-				float scale = ModListHelper.FORGE_PARTICLE_STORM_LATER_THAN_1_6_0 ? snapshot.asyncparticles$getQuadSize(0f) : 1f;
+				float scale = ModListHelper.FABRIC_PARTICLE_STORM_LOADED || ModListHelper.FORGE_PARTICLE_STORM_LATER_THAN_1_6_0
+					? snapshot.asyncparticles$getQuadSize(0f) : 1f;
 				width = size[0] * scale;
 				height = size[1] * scale;
 			}
-			MemoryUtil.memPutFloat(address + 24, width);
+			MemoryUtil.memPutFloat(address + 24, ParticleStormEarlyCompat.FLIP_X ? -width : width);
 			MemoryUtil.memPutFloat(address + 28, height);
 			MemoryUtil.memPutFloat(address + 32, snapshot.asyncparticles$getU0());
 			MemoryUtil.memPutFloat(address + 36, snapshot.asyncparticles$getV0());

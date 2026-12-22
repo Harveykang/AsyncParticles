@@ -106,7 +106,6 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 			}
 			profiler.push("render_particles");
 			Collection<? extends Particle> syncParticles;
-			ParticleCullingMode realCullMode;
 			Tesselator tesselator;
 			BufferBuilder toBegin;
 			// With this check we behave like vanilla if this method is called from other mod.
@@ -114,9 +113,7 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 				syncParticles = null;
 				tesselator = FakeTesselator.INSTANCE;
 				toBegin = FakeBufferBuilder.INSTANCE;
-				realCullMode = null;
 			} else {
-				realCullMode = particleCullingMode;
 				syncParticles = queue;
 				tesselator = Tesselator.getInstance();
 				toBegin = tesselator.getBuilder();
@@ -139,24 +136,16 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 					if (!particle.isAlive()) {
 						continue;
 					}
-					float f3;
 					ParticleAddon particleAddon = (ParticleAddon) particle;
-					switch (realCullMode) {
-						case AABB -> {
-							f3 = particleAddon.asyncparticles$isTicked() ? f : f2;
-							if (particleAddon.shouldCull() &&
-								!FrustumUtil.isVisible(frustum, particle.getBoundingBox())) {
-								continue;
-							}
+					if (particleCullingMode != ParticleCullingMode.DISABLED && particleAddon.shouldCull()) {
+						boolean visible = particleCullingMode == ParticleCullingMode.AABB
+							? FrustumUtil.isVisible(frustum, particle.getBoundingBox())
+							: FrustumUtil.isVisible(frustum, particle);
+						if (!visible) {
+							continue;
 						}
-						case SPHERE -> {
-							if (particleAddon.shouldCull() && !FrustumUtil.isVisible(frustum, particle)) {
-								continue;
-							}
-							f3 = particleAddon.asyncparticles$isTicked() ? f : f2;
-						}
-						default -> f3 = particleAddon.asyncparticles$isTicked() ? f : f2;
 					}
+					float f3 = ((ParticleAddon) particle).asyncparticles$isTicked() ? f : f2;
 					try {
 						particle.render(toBegin, camera, f3);
 					} catch (Exception e) {

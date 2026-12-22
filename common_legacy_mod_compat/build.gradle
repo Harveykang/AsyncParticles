@@ -22,12 +22,6 @@ dependencies {
 
     compileOnly(project(':common')) { transitive false }
 
-    // Create
+    /* Create */
     modCompileOnly("com.simibubi.create:create-fabric-1.20.1:0.5.1-j-build.1631+mc1.20.1")
-
-    /* What Are They Up To */
-    modCompileOnly "maven.modrinth:what-are-they-up-to:1.20.1-1.1.3"
-
-    /* Subtle Effects */
-    modCompileOnly "maven.modrinth:subtle-effects:Q0F8pGZ8" // fabric 1.11.0
 }

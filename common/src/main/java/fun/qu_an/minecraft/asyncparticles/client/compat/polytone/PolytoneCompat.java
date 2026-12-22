@@ -32,7 +32,6 @@ public class PolytoneCompat {
 		if (!PolytoneEarlyCompat.AVAILABLE) {
 			return particle instanceof CustomParticleType.Instance;
 		}
-		// FIXME: Spawn and async tick can overwrite variables in the same Polytone expression.
 		return particle instanceof PolytoneParticleAddon polytone
 			&& (!ConfigHelper.isPolytoneAsyncTick()
 			|| (ConfigHelper.isPolytoneGpuOnlyAsyncTick() && !polytone.asyncparticles$canRenderFast()));

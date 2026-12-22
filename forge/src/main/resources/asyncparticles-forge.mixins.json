@@ -14,8 +14,6 @@
     "compat.forge.flerovium.MixinSingleQuadParticleMixin",
     "compat.forge.gateways.MixinGatewayParticle",
     "compat.forge.particlestorm.MixinMolangParticleEngine",
-    "compat.forge.particlestorm.MixinMolangParticleManager",
-    "compat.forge.particlestorm.MixinParticleEngine",
     "compat.forge.particlestorm.v1_4_x.MixinMolangParticleEngine",
     "compat.forge.particlestorm.v1_5_0.MixinMolangParticleManager",
     "compat.forge.prettyrain.MixinGroundFogParticle",

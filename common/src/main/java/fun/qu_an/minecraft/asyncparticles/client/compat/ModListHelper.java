@@ -1,6 +1,8 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat;
 
 import dev.architectury.injectables.annotations.ExpectPlatform;
+import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightEarlyCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
 import org.sinytra.connector.loader.ConnectorEarlyLoader;
 
@@ -118,14 +120,16 @@ public class ModListHelper {
 	/* Lambdynights */
 	public static final boolean LAMBDYNLIGHTS_LOADED = isModLoaded("lambdynlights");
 	/* Immersive Portals */
-	public static final boolean IMMERSIVE_PORTALS_LOADED = isModLoaded("immersive_portals")
-		|| isModLoaded("immersive_portals_core") || isModLoaded("imm_ptl") || isModLoaded("imm_ptl_core");
+	public static final boolean IMMERSIVE_PORTALS_UPDATED_LOADED = isModLoaded("immersive_portals_updated");
+	public static final boolean IMMERSIVE_PORTALS_LOADED = IMMERSIVE_PORTALS_UPDATED_LOADED
+		|| isModLoaded("immersive_portals") || isModLoaded("immersive_portals_core")
+		|| isModLoaded("imm_ptl") || isModLoaded("imm_ptl_core");
 	/* Particle Storm */
 	public static final boolean PARTICLE_STORM_LOADED = isModLoaded("particlestorm");
 	public static final boolean FABRIC_PARTICLE_STORM_LOADED = isFabricModLoaded("particlestorm");
 	public static final boolean FORGE_PARTICLE_STORM_LOADED = isForgeModLoaded("particlestorm");
 	public static final boolean PARTICLE_STORM_LATER_THAN_1_4_3_1 = PARTICLE_STORM_LOADED
-		&& versionCheck("particlestorm", "1.4.3.1", null);
+		&& versionCheck("particlestorm", ParticleStormEarlyCompat.MIN_VERSION, null);
 	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_5_0 = FORGE_PARTICLE_STORM_LOADED
 		&& versionCheck("particlestorm", "1.5.0", null);
 	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_5_4 = FORGE_PARTICLE_STORM_LOADED
@@ -137,13 +141,14 @@ public class ModListHelper {
 	/* Opal Light */
 	public static final boolean OPAL_LIGHT_LOADED = isForgeModLoaded("opallight");
 	public static final boolean OPAL_LIGHT_LATER_THAN_1_2_3_3 = OPAL_LIGHT_LOADED
-		&& versionCheck("opallight", "1.2.3.3", null);
+		&& versionCheck("opallight", OpalLightEarlyCompat.MIN_VERSION, null);
 	/* CosyCritters */
 	public static final boolean COSYCRITTERS_LOADED = isModLoaded("cosycritters");
 	/* Ancient Remnants */
 	public static final boolean ANCIENT_REMNANTS_LOADED = isModLoaded("ancient_remnants");
 	/* Spawn */
 	public static final boolean SPAWN_LOADED = isModLoaded("spawn") && classExists("com.ninni.spawn.Spawn");
+	public static final boolean FALLING_LEAVES_LOADED = isModLoaded("fallingleaves");
 	/* Reign of Nether */
 	public static final boolean REIGNOFNETHER_LOADED = isModLoaded("reignofnether");
 	/* Accelerated Rendering */

@@ -99,9 +99,13 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 				default -> true;
 			};
 			case "compat" -> switch (split[1]) {
-				case "polytone" -> PolytoneEarlyCompat.AVAILABLE;
+				case "polytone" -> "always".equals(split[2]) ? PolytoneEarlyCompat.SUPPORTED : PolytoneEarlyCompat.AVAILABLE;
 				case "opallight" -> OpalLightEarlyCompat.AVAILABLE;
-				case "particlestorm" -> ParticleStormEarlyCompat.AVAILABLE;
+				case "particlestorm" -> ParticleStormEarlyCompat.AVAILABLE && switch (split[2]) {
+					case "MixinMolangParticleManager" -> ParticleStormEarlyCompat.USES_MANAGER;
+					case "MixinParticleEngine" -> !ParticleStormEarlyCompat.VANILLA_ENGINE;
+					default -> true;
+				};
 				case "particlerain" -> PARTICLERAIN_LOADED;
 				case "particlerain_vs" -> PARTICLERAIN_LOADED && VS_LOADED;
 				case "particlerain_create" -> PARTICLERAIN_LOADED && CREATE_LOADED;
@@ -134,7 +138,7 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 			case "fabric" -> switch (split[1]) {
 				case "core" -> !IS_FORGE;
 				case "compat" -> switch (split[2]) {
-					case "particlestorm" -> FABRIC_PARTICLE_STORM_LOADED && ParticleStormEarlyCompat.AVAILABLE;
+					case "particlestorm" -> ParticleStormEarlyCompat.AVAILABLE && ParticleStormEarlyCompat.VANILLA_ENGINE;
 					case "effective" -> FABRIC_EFFECTIVE_LOADED;
 					case "effectual" -> FABRIC_EFFECTUAL_LOADED;
 					case "particular" -> FABRIC_PARTICULAR_LOADED;

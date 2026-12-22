@@ -19,7 +19,8 @@ public class AsyncParticlesMixinConfig {
 	public static final int VERSION = 4;
 	static final boolean REQUIRE_SAFE_ENTITY_ACCESS = IRONS_SPELLBOOKS_LOADED
 		|| MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED
-		|| IMMERSIVE_PORTALS_LOADED || ANCIENT_REMNANTS_LOADED || POLYTONE_LOADED || SPAWN_LOADED;
+		|| IMMERSIVE_PORTALS_LOADED || ANCIENT_REMNANTS_LOADED || POLYTONE_LOADED || SPAWN_LOADED
+		|| FALLING_LEAVES_LOADED;
 	static String COMMENTS = """
 		safeLegacyRandom: Boolean. Isolate LegacyRandomSource state on particle workers.
 		safeBlockEntityMap: Boolean. Make 'LevelChunk#blockEntities' thread-safe.

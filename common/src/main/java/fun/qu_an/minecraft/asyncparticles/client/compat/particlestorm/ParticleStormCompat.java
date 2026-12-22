@@ -2,7 +2,6 @@ package fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.ComputeExecutionStage;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
@@ -69,17 +68,17 @@ public class ParticleStormCompat {
 				}
 				if (particle.getLevel() == sourceLevel && supportedParticle(particle)) {
 					if (gpuParticles == null) {
-						if (ModListHelper.FABRIC_PARTICLE_STORM_LOADED) {
+						if (ParticleStormEarlyCompat.VANILLA_ENGINE) {
 							gpuParticles = new ReferenceArrayList<>();
 						} else {
 							gpuParticles = new ReferenceArrayList<>(queue.size());
 						}
 					}
 					gpuParticles.add((TextureSheetParticle) particle);
-					if (ModListHelper.FABRIC_PARTICLE_STORM_LOADED) {
+					if (ParticleStormEarlyCompat.VANILLA_ENGINE) {
 						((ParticleStormParticle) particle).asyncparticles$setGpuGeneration(generation);
 					}
-				} else if (ModListHelper.FORGE_PARTICLE_STORM_LOADED) {
+				} else if (!ParticleStormEarlyCompat.VANILLA_ENGINE) {
 					if (cpuParticles == null) {
 						cpuParticles = new ReferenceArrayList<>();
 					}
@@ -165,21 +164,18 @@ public class ParticleStormCompat {
 	}
 
 	public static String debugInfo() {
-		if (ModListHelper.FORGE_PARTICLE_STORM_LOADED) {
-			return forgeDebugInfo();
+		if (!ParticleStormEarlyCompat.AVAILABLE) {
+			return "";
 		}
-		if (ModListHelper.FABRIC_PARTICLE_STORM_LOADED) {
-			return fabricDebugInfo();
-		}
-		return "";
+		return ParticleStormEarlyCompat.VANILLA_ENGINE ? vanillaDebugInfo() : stormDebugInfo();
 	}
 
-	private static String forgeDebugInfo() {
+	private static String stormDebugInfo() {
 		ParticleStormEngineAddon engine = (ParticleStormEngineAddon) (Object) MolangParticleEngine.INSTANCE;
 		return formatDebugInfo(engine.asyncparticles$getGroupedParticles(), engine.asyncparticles$getParticlesToAdd().size());
 	}
 
-	private static String fabricDebugInfo() {
+	private static String vanillaDebugInfo() {
 		ParticleEngine engine = Minecraft.getInstance().particleEngine;
 		int pending = (int) engine.particlesToAdd.stream().filter(IMolangParticleInstance.class::isInstance).count();
 		return formatDebugInfo(engine.particles, pending);

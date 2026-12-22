@@ -43,34 +43,21 @@ dependencies {
     common(project(path: ':common_legacy_mod_compat', configuration: 'namedElements')) { transitive false }
     shadowBundle project(path: ':common_legacy_mod_compat', configuration: 'transformProductionFabric')
 
+    /* APIs */
     modCompileOnly 'maven.modrinth:modmenu:7.2.2'
     modCompileOnly("me.shedaniel.cloth:cloth-config-fabric:11.1.136") {
         exclude(group: "net.fabricmc.fabric-api")
     }
-    modCompileOnly 'maven.modrinth:lithium:mc1.20.1-0.11.3-fabric'
-//    modLocalRuntime 'maven.modrinth:lithium:mc1.20.1-0.11.3-fabric'
-
-    modCompileOnly "maven.modrinth:sodium:mc1.20.1-0.5.13-fabric"
-    modCompileOnly 'maven.modrinth:iris:1.7.6+1.20.1'
-
-    modCompileOnly "net.fabricmc:fabric-language-kotlin:1.13.1+kotlin.2.1.10"
-    modCompileOnly "maven.modrinth:valkyrien-skies:1.20.1-fabric-2.4.11"
-    modCompileOnly 'maven.modrinth:eureka:1.20.1-fabric-1.6.3'
 
     /* Create */
-//    modLocalRuntime 'maven.modrinth:iris-flw-compat:1.1.4'
     // keep this line to compile properly
     // 否则被模组重写的原版方法不会正确重映射...
-    modCompileOnly("com.simibubi.create:create-fabric-1.20.1:$fabric_create_version")
+    modCompileOnly("com.simibubi.create:create-fabric-1.20.1:$fabric_create_version") {
+        exclude(group: "dev.engine-room.flywheel", module: "flywheel-fabric-api-1.20.1")
+    }
 
-    /* ParticleStorm */
-    modCompileOnly('org.mesdag:ParticleStorm-fabric-1.20.1:1.4.4') { transitive = false }
-
-    /* OpalLight */
-    modCompileOnly('org.mesdag:OpalLight-forge-1.20.1:1.2.3.5') { transitive = false }
-
-    /* Polytone */
-    modCompileOnly "maven.modrinth:polytone:vDB2gv9o" // 1.20-3.5.26 Fabric
+    /* Particle Storm */
+    modCompileOnly('org.mesdag:ParticleStorm-fabric-1.20.1:1.7.2') { transitive = false }
 
     /* Physics Mod */
     modCompileOnly "maven.modrinth:physicsmod:3.0.14"
@@ -82,53 +69,8 @@ dependencies {
     /* Particle Rain */
     modLocalRuntime "maven.modrinth:particle-rain:v4.0.5+$minecraft_version-fabric"
 
-    /* Mmmmmmmmmmmm */
-//    modLocalRuntime 'maven.modrinth:mmmmmmmmmmmm:1.20-2.0.5'
-//    modLocalRuntime "maven.modrinth:moonlight:fabric_1.20-2.13.62"
-
-    /* Effectual */
-//    modLocalRuntime 'maven.modrinth:effectual:0.6.0-1.20.1'
-    modCompileOnly 'maven.modrinth:effectual:0.6.0-1.20.1'
-
-    /* Effective */
-//    modLocalRuntime "maven.modrinth:effective:2.3.2-1.20.1" // dependency hell
-
-    modCompileOnly "maven.modrinth:effective:2.3.2-1.20.1"
-
-    /* Particular */
-//    modLocalRuntime "maven.modrinth:particular:1.1.1"
-//    modLocalRuntime "maven.modrinth:sushi-bar:0.2.2+1.20"
-
-    modCompileOnly "maven.modrinth:particular:1.1.1"
-
-    /* Particle Core */
-    modCompileOnly "maven.modrinth:particle-core:0.3.3+1.20.1"
-
-    /* A Good Place */
-//    modLocalRuntime "maven.modrinth:a-good-place:1.20-1.2.7"
-    modCompileOnly "maven.modrinth:a-good-place:1.20-1.2.7"
-
-    /* Carpet */
-//    modLocalRuntime "curse.maven:carpet-349239:4573334" // 1.4.112
-
-    /* Observable */
-//    modLocalRuntime "maven.modrinth:observable:4.4.2+fabric"
-
-    /* What Are They Up To */
-//    modLocalRuntime "maven.modrinth:coroutil:7tRnsYkP" // 1.3.7
-    modCompileOnly "maven.modrinth:what-are-they-up-to:1.20.1-1.2.3"
-//    modLocalRuntime "maven.modrinth:what-are-they-up-to:1.20.1-1.2.3"
-
-    /* More Culling */
-//    modLocalRuntime "maven.modrinth:moreculling:0.24.0"
-
-    /* Real Camera */
-//    modLocalRuntime "maven.modrinth:real-camera:XZ9lHrLr"
-
     /* APIs */
-//    modLocalRuntime 'maven.modrinth:owo-lib:0.11.2+1.20'
     modLocalRuntime "me.fallenbreath:conditional-mixin:0.5.1"
-    modLocalRuntime "dev.isxander:yet-another-config-lib:3.6.6+1.20.1-fabric"
     modLocalRuntime "net.fabricmc:fabric-language-kotlin:1.13.1+kotlin.2.1.10"
     modLocalRuntime 'maven.modrinth:modmenu:7.2.2'
     modLocalRuntime 'maven.modrinth:architectury-api:9.2.14+fabric'
@@ -137,16 +79,10 @@ dependencies {
     }
     modLocalRuntime "maven.modrinth:forge-config-api-port:v8.0.2-1.20.1-Fabric"
 
-    if (false) {
-        modLocalRuntime "maven.modrinth:sodium:mc1.20.1-0.5.13-fabric"
-        modLocalRuntime("com.github.iPortalTeam.ImmersivePortalsMod:imm_ptl_core:1.20.1-SNAPSHOT") { transitive = false }
-        modLocalRuntime("com.github.iPortalTeam.ImmersivePortalsMod:q_misc_util:1.20.1-SNAPSHOT") { transitive = false }
-        modLocalRuntime("com.github.iPortalTeam.ImmersivePortalsMod:build:1.20.1-SNAPSHOT") { transitive = false }
-        return
-    }
-
+    /* Fzzy Config */
     modLocalRuntime "maven.modrinth:fzzy-config:0.7.6+1.20.1"
 
+    /* Vulkan Mod */
     if (rootProject.vulkan_enabled == 'true') {
         modLocalRuntime 'maven.modrinth:vulkanmod:0.5.2'
         localRuntime("org.lwjgl:lwjgl-glfw:3.3.3")
@@ -164,14 +100,13 @@ dependencies {
     modLocalRuntime "maven.modrinth:sodium-extras:fabric-1.20.1-1.0.7"
     modLocalRuntime "maven.modrinth:sodium-options-api:fabric-1.20.1-1.0.10"
     modLocalRuntime "maven.modrinth:reeses-sodium-options:mc1.20.1-1.7.2"
+    modLocalRuntime "maven.modrinth:indium:1.0.36+mc1.20.1"
+
+    /* Iris */
     modLocalRuntime 'maven.modrinth:iris:1.7.6+1.20.1'
-    if (rootProject.physics_enabled != 'true') {
-//        modLocalRuntime 'maven.modrinth:starlight:1.1.2+1.20'
-    }
     localRuntime "org.antlr:antlr4-runtime:4.13.1"
     localRuntime "io.github.douira:glsl-transformer:2.0.1"
     localRuntime "org.anarres:jcpp:1.4.14"
-    modLocalRuntime "maven.modrinth:indium:1.0.36+mc1.20.1"
 
     /* Valkyrien Skies */
     modLocalRuntime "maven.modrinth:valkyrien-skies:1.20.1-fabric-2.4.11"
@@ -180,7 +115,12 @@ dependencies {
     /* LambDynamicLights */
     modLocalRuntime("dev.lambdaurora.lambdynamiclights:lambdynamiclights-runtime:4.4.0+1.20.1")
 
-    modLocalRuntime("com.simibubi.create:create-fabric-1.20.1:$fabric_create_version")
+    /* Create */
+    modLocalRuntime("com.simibubi.create:create-fabric-1.20.1:$fabric_create_version") {
+        exclude(group: "dev.engine-room.flywheel", module: "flywheel-fabric-api-1.20.1")
+        exclude(group: "fuzs.forgeconfigapiport", module: "forgeconfigapiport-fabric")
+        exclude(group: "io.github.llamalad7", module: "mixinextras-fabric")
+    }
 
     /* Subtle Effects */
     localRuntime "net.peanuuutz.tomlkt:tomlkt:0.3.7"

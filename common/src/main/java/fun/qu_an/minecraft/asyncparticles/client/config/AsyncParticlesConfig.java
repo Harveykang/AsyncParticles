@@ -391,7 +391,7 @@ public class AsyncParticlesConfig {
 		}
 
 		static class Rendering {
-			ParticleCullingMode particleCulling = ParticleCullingMode.SPHERE;
+			ParticleCullingMode particleCulling = ParticleCullingMode.AABB;
 			boolean gpuAcceleration = Backends.supportsGpuAcceleration();
 			boolean appendNewParticlesToRenderer = true;
 			boolean shrinkGpuParticleBuffers = true;
@@ -404,7 +404,7 @@ public class AsyncParticlesConfig {
 			}
 
 			private void flat() {
-				rendering$particleCulling = requireNonNullElse(particleCulling, ParticleCullingMode.SPHERE);
+				rendering$particleCulling = requireNonNullElse(particleCulling, ParticleCullingMode.AABB);
 				rendering$gpuAcceleration = gpuAcceleration && Backends.supportsGpuAcceleration();
 				rendering$appendNewParticlesToRenderer = appendNewParticlesToRenderer;
 				rendering$shrinkGpuParticleBuffers = shrinkGpuParticleBuffers;

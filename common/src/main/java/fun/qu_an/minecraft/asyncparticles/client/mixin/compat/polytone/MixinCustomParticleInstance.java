@@ -1,6 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.polytone;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -14,8 +13,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.block.state.BlockState;
-import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -70,13 +67,6 @@ public abstract class MixinCustomParticleInstance extends TextureSheetParticle
 	@Override
 	public int asyncparticles$getColor(int oColor) {
 		return oColor;
-	}
-
-	@ModifyExpressionValue(method = "<init>", at = @At(value = "FIELD", remap = false,
-		target = "Lnet/mehvahdjukaar/polytone/particle/CustomParticleType;STATE_HACK",
-		opcode = Opcodes.GETSTATIC))
-	private BlockState getSpawnState(BlockState original) {
-		return PolytoneCompat.SPAWN_STATE.get();
 	}
 
 	@Inject(method = "<init>", at = @At("RETURN"))
