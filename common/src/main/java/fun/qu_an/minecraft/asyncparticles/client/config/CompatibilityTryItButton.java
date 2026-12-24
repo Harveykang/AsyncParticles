@@ -231,7 +231,7 @@ public class CompatibilityTryItButton extends Button {
 		mixinConfig.setReplaceRandom(mixinModified.getReplaceRandom());
 		mixinConfig.setNoLightCache(mixinModified.getNoLightCache());
 		mixinConfig.setImmersivePortalsMixinEnabled(mixinModified.isImmersivePortalsMixinEnabled());
-		mixinConfig.setPolytoneMixinEnabled(mixinModified.isPolytoneMixinEnabled());
+		mixinConfig.setPolytoneMixinMode(mixinModified.getPolytoneMixinMode());
 		mixinConfig.setParticleStormMixinEnabled(mixinModified.isParticleStormMixinEnabled());
 		mixinConfig.setOpalLightMixinEnabled(mixinModified.isOpalLightMixinEnabled());
 	}

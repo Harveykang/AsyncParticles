@@ -2,7 +2,6 @@ package fun.qu_an.minecraft.asyncparticles.client.addon;
 
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleRenderType;
-import net.minecraft.client.renderer.culling.Frustum;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.function.Predicate;
@@ -16,10 +15,6 @@ public interface ParticleEngineAddon {
 	void asyncparticles$addDefers();
 
 	void asyncparticle$addRenderType(ParticleRenderType particleRenderType);
-
-	void asyncparticle$setFrustum(Frustum asyncparticle$frustum);
-
-	Frustum asyncparticle$getFrustum();
 
 	void asyncparticles$discardParticlesToAdd();
 

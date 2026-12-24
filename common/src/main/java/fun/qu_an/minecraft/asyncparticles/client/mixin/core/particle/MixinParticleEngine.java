@@ -134,7 +134,7 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 		}
 	}
 
-	@Inject(method = "clearParticles", at = @At("HEAD"))
+	@Inject(method = "clearParticles", at = @At("HEAD"), order = 1500)
 	public void onClearParticles(CallbackInfo ci) {
 		ParticleHelper.onClearParticles((ParticleEngine) (Object) this);
 	}

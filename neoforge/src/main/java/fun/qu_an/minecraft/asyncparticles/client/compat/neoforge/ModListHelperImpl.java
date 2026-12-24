@@ -22,31 +22,41 @@ public class ModListHelperImpl {
 		return FMLLoader.getLoadingModList().getModFileById(modId) != null;
 	}
 
+	public static boolean versionCheck(String modId, String minInclusive, String maxExclusive) {
+		return versionCheck(modId, minInclusive, true, maxExclusive, false);
+	}
+
 	/**
 	 * Basically from <a href="https://github.com/Moulberry/MixinConstraints">MixinConstraints</a>
 	 */
-	public static boolean versionCheck(String modId, String minInclusive, String maxExclusive) {
+	public static boolean versionCheck(String modId, String minVersion, boolean minInclusive, String maxVersion, boolean maxInclusive) {
+		if (modId == null || modId.isBlank()) {
+			return false;
+		}
 		IModFileInfo info = LoadingModList.get().getModFileById(modId);
 		String version = info == null || info.getMods().isEmpty() ? null : info.versionString();
-		if (version == null) {
+		if (version == null || version.isBlank()) {
 			return false;
 		}
 		ArtifactVersion currentVersion = new DefaultArtifactVersion(version);
 		ArtifactVersion min, max;
 		try {
-			min = minInclusive == null ? null : new DefaultArtifactVersion(minInclusive);
+			min = minVersion == null || minVersion.isBlank() ? null : new DefaultArtifactVersion(minVersion);
 		} catch (Exception e) {
-			throw new IllegalArgumentException("Invalid version minInclusive", e);
+			throw new IllegalArgumentException("Invalid minimum version", e);
 		}
 		try {
-			max = maxExclusive == null ? null : new DefaultArtifactVersion(maxExclusive);
+			max = maxVersion == null || maxVersion.isBlank() ? null : new DefaultArtifactVersion(maxVersion);
 		} catch (Exception e) {
-			throw new IllegalArgumentException("Invalid version maxExclusive", e);
+			throw new IllegalArgumentException("Invalid maximum version", e);
 		}
-		if (min != null && max != null && min.compareTo(max) >= 0) {
-			throw new IllegalArgumentException("Invalid version range: minInclusive > maxExclusive");
+		if (min != null && max != null) {
+			int cmp = min.compareTo(max);
+			if (cmp > 0 || (cmp == 0 && !(minInclusive && maxInclusive))) {
+				throw new IllegalArgumentException("Invalid version range: " + minVersion + " - " + maxVersion);
+			}
 		}
-		return new Restriction(min, true, max, false).containsVersion(currentVersion);
+		return new Restriction(min, minInclusive, max, maxInclusive).containsVersion(currentVersion);
 	}
 
 	public static String versionToString(String modId) {

@@ -16,12 +16,13 @@ import static fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper.*;
 
 public class AsyncParticlesMixinConfig {
 	public static final Path MIXIN_CONFIG_FILE = Path.of("config", AsyncParticlesClient.MOD_ID, AsyncParticlesClient.MOD_ID + "-mixin.properties");
-	public static final int VERSION = 4;
+	public static final int VERSION = 5;
 	static final boolean REQUIRE_SAFE_ENTITY_ACCESS = (IRONS_SPELLBOOKS_LOADED && IRONS_SPELLBOOKS_LESS_THAN_3_13_0)
 		|| MAKE_BUBBLES_POP_LOADED || COSYCRITTERS_LOADED || SUBTLE_EFFECTS_LOADED || IMMERSIVE_PORTALS_LOADED
 		|| ANCIENT_REMNANTS_LOADED || POLYTONE_LOADED || SPAWN_LOADED
 		|| FALLING_LEAVES_LOADED;
 	static String COMMENTS = """
+		polytone$MixinMode: DEFAULT (automatic), OFF, SAFE, FULL.
 		safeLegacyRandom: Boolean. Isolate LegacyRandomSource state on particle workers.
 		safeBlockEntityMap: Boolean. Make 'LevelChunk#blockEntities' thread-safe.
 		safeEntityAccess: Boolean. Make client entity storage safe for particle threads.
@@ -68,25 +69,21 @@ public class AsyncParticlesMixinConfig {
 
 	@Contract
 	private static MixinConfigObj upgrade(int ver, MixinConfigObj configObj, Properties properties) {
-		if (VERSION != 4) {
+		if (VERSION != 5) {
 			throw new RuntimeException("I forgot to update the upgrade method.");
 		}
 		switch (ver) {
-			case 4 -> {
-			}
-			case 2, 3 -> {
+			case 1, 2, 3:
 				configObj.safeEntityAccess |= MixinConfigObj.getBoolean(properties, "safeClassInstanceMultiMap", false);
-				if (!properties.containsKey("polytone$MixinEnabled")) {
-					configObj.polytone$MixinEnabled = MixinConfigObj.getBoolean(properties, "polytone$CompatEnabled", configObj.polytone$MixinEnabled);
+			case 4:
+				if (MixinConfigObj.getBoolean(properties, "polytone$MixinEnabled", false)) {
+					configObj.polytone$MixinMode = MixinMode.FULL;
 				}
-				configObj.safeLegacyRandom = false;
-			}
-			case 1 -> configObj.safeLegacyRandom = false;
-			default -> {
+			case 5:
+				return configObj;
+			default:
 				return new MixinConfigObj();
-			}
 		}
-		return configObj;
 	}
 
 	static void save() throws IOException {
@@ -141,7 +138,7 @@ public class AsyncParticlesMixinConfig {
 		boolean safeBlockEntityMap = false;
 		boolean safeLegacyRandom = false;
 		boolean immersivePortals$MixinEnabled = true;
-		boolean polytone$MixinEnabled = false;
+		MixinMode polytone$MixinMode = MixinMode.DEFAULT;
 		boolean particlestorm$MixinEnabled = false;
 		boolean opallight$MixinEnabled = false;
 		Set<String> particle$noCulling = new LinkedHashSet<>();
@@ -206,7 +203,7 @@ public class AsyncParticlesMixinConfig {
 			replaceRandom = toSaveConfig.replaceRandom;
 			create$contraptionNoParticleCollision = toSaveConfig.create$contraptionNoParticleCollision;
 			immersivePortals$MixinEnabled = toSaveConfig.immersivePortals$MixinEnabled;
-			polytone$MixinEnabled = toSaveConfig.polytone$MixinEnabled;
+			polytone$MixinMode = toSaveConfig.polytone$MixinMode;
 			particlestorm$MixinEnabled = toSaveConfig.particlestorm$MixinEnabled;
 			opallight$MixinEnabled = toSaveConfig.opallight$MixinEnabled;
 		}
@@ -229,7 +226,7 @@ public class AsyncParticlesMixinConfig {
 			replaceRandom = getSet(properties, "replaceRandom", defaultConfig.replaceRandom);
 			create$contraptionNoParticleCollision = getSet(properties, "create$contraptionNoParticleCollision", defaultConfig.create$contraptionNoParticleCollision);
 			immersivePortals$MixinEnabled = getBoolean(properties, "immersivePortals$MixinEnabled", defaultConfig.immersivePortals$MixinEnabled);
-			polytone$MixinEnabled = getBoolean(properties, "polytone$MixinEnabled", defaultConfig.polytone$MixinEnabled);
+			polytone$MixinMode = getMixinMode(properties, "polytone$MixinMode", defaultConfig.polytone$MixinMode);
 			particlestorm$MixinEnabled = getBoolean(properties, "particlestorm$MixinEnabled", defaultConfig.particlestorm$MixinEnabled);
 			opallight$MixinEnabled = getBoolean(properties, "opallight$MixinEnabled", defaultConfig.opallight$MixinEnabled);
 		}
@@ -250,7 +247,7 @@ public class AsyncParticlesMixinConfig {
 			properties.setProperty("replaceRandom", String.join(",", replaceRandom));
 			properties.setProperty("create$contraptionNoParticleCollision", String.join(",", create$contraptionNoParticleCollision));
 			properties.setProperty("immersivePortals$MixinEnabled", Boolean.toString(immersivePortals$MixinEnabled));
-			properties.setProperty("polytone$MixinEnabled", Boolean.toString(polytone$MixinEnabled));
+			properties.setProperty("polytone$MixinMode", polytone$MixinMode.name());
 			properties.setProperty("particlestorm$MixinEnabled", Boolean.toString(particlestorm$MixinEnabled));
 			properties.setProperty("opallight$MixinEnabled", Boolean.toString(opallight$MixinEnabled));
 		}
@@ -273,6 +270,14 @@ public class AsyncParticlesMixinConfig {
 				set.add(s);
 			}
 			return Collections.unmodifiableSet(set);
+		}
+
+		private static MixinMode getMixinMode(Properties properties, String key, MixinMode defaultValue) {
+			try {
+				return MixinMode.valueOf(properties.getProperty(key, defaultValue.name()).trim().toUpperCase(Locale.ROOT));
+			} catch (IllegalArgumentException ignored) {
+				return defaultValue;
+			}
 		}
 
 		private static boolean getBoolean(Properties properties, String key, boolean defaultValue) {
@@ -385,13 +390,13 @@ public class AsyncParticlesMixinConfig {
 			this.immersivePortals$MixinEnabled = immersivePortals$MixinEnabled;
 		}
 
-		boolean isPolytoneMixinEnabled() {
-			return polytone$MixinEnabled;
+		MixinMode getPolytoneMixinMode() {
+			return polytone$MixinMode;
 		}
 
-		void setPolytoneMixinEnabled(boolean polytone$MixinEnabled) {
+		void setPolytoneMixinMode(MixinMode polytone$MixinMode) {
 			assertNotGlobal();
-			this.polytone$MixinEnabled = polytone$MixinEnabled;
+			this.polytone$MixinMode = polytone$MixinMode;
 		}
 
 		boolean isParticleStormMixinEnabled() {

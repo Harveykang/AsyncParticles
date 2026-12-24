@@ -222,6 +222,7 @@ public class Diagnostic {
 			}
 			temporaryMark_disableAsyncParticleTick = true;
 		}
+		AsyncTickBehavior.getInstance().reloadLater();
 		LOGGER.error("""
 				[AsyncParticles] Unexpected error while ticking GPU particles asynchronously.
 				The cause is currently unknown.
@@ -321,6 +322,7 @@ public class Diagnostic {
 					}
 					temporaryMark_disableAsyncParticleTick = true;
 				}
+				AsyncTickBehavior.getInstance().reloadLater();
 				LOGGER.error("[AsyncParticles] A particle thread attempted an entity lifecycle operation. Temporarily disabling async particle ticking.",
 					new IllegalStateException("Entity lifecycle operation on a particle thread"));
 				sendChat(() -> Component.literal("[AsyncParticles] ").append(
@@ -330,7 +332,6 @@ public class Diagnostic {
 							.withStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, AsyncParticlesClient.ISSUE_URL)))
 							.withStyle(ChatFormatting.UNDERLINE))
 				));
-				ThreadUtil.runOnClient(() -> AsyncTickBehavior.getInstance().reset());
 			}
 		}
 	}

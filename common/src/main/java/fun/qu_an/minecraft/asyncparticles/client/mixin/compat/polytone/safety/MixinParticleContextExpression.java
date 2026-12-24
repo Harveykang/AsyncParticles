@@ -1,4 +1,4 @@
-package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.polytone.always;
+package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.polytone.safety;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;

@@ -2,7 +2,6 @@ package fun.qu_an.minecraft.asyncparticles.client.compat;
 
 import dev.architectury.injectables.annotations.ExpectPlatform;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightEarlyCompat;
-import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
 import org.sinytra.connector.ConnectorEarlyLoader;
 
@@ -144,8 +143,6 @@ public class ModListHelper {
 	public static final boolean PARTICLE_CORE_LOADED = isModLoaded("particle_core");
 	/* Polytone */
 	public static final boolean POLYTONE_LOADED = isModLoaded("polytone");
-	public static final boolean POLYTONE_LATER_THAN_5_1 = POLYTONE_LOADED
-		&& versionCheck("polytone", "1.21-" + PolytoneEarlyCompat.MIN_VERSION, null);
 	/* Goop */
 	public static final boolean GOOP_LOADED = isModLoaded("goop");
 	/* Async */
@@ -179,6 +176,12 @@ public class ModListHelper {
 
 	@ExpectPlatform
 	public static boolean versionCheck(String modId, String minInclusive, String maxExclusive) {
+		ExceptionUtil.throwAssertionError();
+		return true;
+	}
+
+	@ExpectPlatform
+	public static boolean versionCheck(String modId, String minVersion, boolean minInclusive, String maxVersion, boolean maxInclusive) {
 		// Suppressing the ConstantValue check because this is a generated method.
 		ExceptionUtil.throwAssertionError();
 		return true;

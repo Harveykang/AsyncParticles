@@ -97,5 +97,4 @@ dependencies {
 
     /* Particle Storm */
     compileOnly('org.mesdag:ParticleStorm-neoforge-1.21.1:1.6.1') { transitive = false }
-    compileOnly('net.neoforged:mergetool:2.0.0:api') { transitive = false }
 }

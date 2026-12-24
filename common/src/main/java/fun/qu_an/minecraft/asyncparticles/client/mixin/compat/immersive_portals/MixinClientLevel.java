@@ -1,8 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.immersive_portals;
 
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlCompat;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.LevelBundle;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -17,13 +15,13 @@ import qouteall.imm_ptl.core.ClientWorldLoader;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Mixin(ClientLevel.class)
-public class MixinClientLevel implements ImmPtlCompat.RemoteView {
+public class MixinClientLevel implements ImmPtlCompat.ParticleView {
 	@Unique
 	private static final AtomicInteger asyncparticles$NEXT_LEVEL_ID = new AtomicInteger();
 	@Unique
 	private final int asyncparticles$levelId = asyncparticles$NEXT_LEVEL_ID.incrementAndGet();
 	@Unique
-	private volatile Vec3 asyncparticles$remoteCameraPos;
+	private Vec3 asyncparticles$particleCameraPos;
 
 	@Override
 	public int asyncparticles$getLevelId() {
@@ -31,19 +29,20 @@ public class MixinClientLevel implements ImmPtlCompat.RemoteView {
 	}
 
 	@Override
-	public void asyncparticles$setRemoteCameraPos(Vec3 pos) {
-		asyncparticles$remoteCameraPos = pos;
+	public void asyncparticles$setParticleCameraPos(Vec3 pos) {
+		asyncparticles$particleCameraPos = pos;
 	}
 
 	@Override
 	public Vec3 asyncparticles$getParticleCameraPos(Vec3 original) {
-		Vec3 pos = asyncparticles$remoteCameraPos;
+		Vec3 pos = asyncparticles$particleCameraPos;
 		if (pos == null) {
 			return original;
 		}
-		LevelBundle batch = ThreadUtil.isOnParticleThread() ? AsyncTickBehavior.getInstance().getLevelBundle() : null;
-		ClientLevel level = batch == null ? Minecraft.getInstance().level : batch.level();
-		return (Object) this == level ? original : pos;
+		if (ThreadUtil.isOnParticleThread()) {
+			return pos;
+		}
+		return (Object) this == Minecraft.getInstance().level ? original : pos;
 	}
 
 	@Inject(method = "animateTick", at = @At("HEAD"), cancellable = true)

@@ -8,8 +8,9 @@ import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalLongRef;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.core.Phase;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
-import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
@@ -29,7 +30,7 @@ public class MixinParticleSpawner {
 		if (ConfigHelper.isTickWeatherAsync()
 			&& AsyncTickBehavior.getInstance().isTailTick()) {
 			AsyncTickBehavior.getInstance().addTaskEnsureLevelRunning(
-				() -> original.call(level, cameraPos), ExceptionUtil::toThrowDirectly);
+				() -> original.call(level, cameraPos), Diagnostic::errorAsyncWeatherTick, Phase.WEATHER_TICK);
 		} else {
 			original.call(level, cameraPos);
 		}

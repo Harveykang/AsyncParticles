@@ -365,8 +365,7 @@ public class AsyncParticlesConfig {
 			}
 
 			private void flat() {
-				tick$animationTickMode = !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED && !PARTICLE_STORM_LOADED
-					&& animationTickMode;
+				tick$animationTickMode = !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED && !PARTICLE_STORM_LOADED && animationTickMode;
 				tick$particleAsyncMode = (POLYTONE_LOADED || PHYSICSMOD_LOADED) && particleAsyncMode == ParticleAsyncMode.SPLIT
 					? ParticleAsyncMode.SEQUENTIAL : requireNonNullElse(particleAsyncMode, ParticleAsyncMode.SEQUENTIAL);
 				tick$gpuOnlyAsyncParticleTick = gpuOnlyAsyncParticleTick;

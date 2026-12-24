@@ -1,4 +1,4 @@
-package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.polytone.always;
+package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.polytone.safety;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneCompat;

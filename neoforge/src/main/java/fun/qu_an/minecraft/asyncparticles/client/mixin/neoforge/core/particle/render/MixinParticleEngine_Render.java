@@ -87,8 +87,8 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 			}
 		}
 
-		Frustum frustum = asyncparticle$getFrustum();
-		ParticleCullingMode particleCullingMode = ConfigHelper.getParticleCullingMode();
+		Frustum frustum = FrustumUtil.getFrustum();
+		ParticleCullingMode particleCullingMode = frustum == null ? ParticleCullingMode.DISABLED : ConfigHelper.getParticleCullingMode();
 		Map<ParticleRenderType, Queue<TextureSheetParticle>> gpuParticles = GpuParticleBehavior.getInstance().getGpuParticles();
 		for (ParticleRenderType particleRenderType : CombinedIterable.ofIdentitySet(gpuParticles.keySet(), particles.keySet())) {
 			if (particleRenderType == ParticleRenderType.NO_RENDER

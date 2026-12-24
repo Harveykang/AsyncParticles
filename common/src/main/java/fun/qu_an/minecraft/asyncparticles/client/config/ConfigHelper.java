@@ -1,6 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.config;
 
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormDiagnostic;
+import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 
 import java.util.List;
@@ -10,7 +11,7 @@ import static fun.qu_an.minecraft.asyncparticles.client.config.AsyncParticlesCon
 
 public class ConfigHelper {
 	public static boolean isAsyncAnimateTick() {
-		return tick$animationTickMode && !Diagnostic.isTemporaryDisableAnimationTick();
+		return !PolytoneEarlyCompat.DISABLED && tick$animationTickMode && !Diagnostic.isTemporaryDisableAnimationTick();
 	}
 
 	public static boolean particleLightCache() {
@@ -22,7 +23,8 @@ public class ConfigHelper {
 	}
 
 	public static boolean isAsyncParticleTick() {
-		return tick$particleAsyncMode != ParticleAsyncMode.DISABLE && !Diagnostic.isTemporaryDisableAsyncParticleTick();
+		return !PolytoneEarlyCompat.DISABLED && tick$particleAsyncMode != ParticleAsyncMode.DISABLE
+			&& !Diagnostic.isTemporaryDisableAsyncParticleTick();
 	}
 
 	public static boolean isSplitParticleTick() {
@@ -46,7 +48,7 @@ public class ConfigHelper {
 	}
 
 	public static boolean isTickWeatherAsync() {
-		return tick$tickWeatherAsync && !Diagnostic.isTemporaryDisableAsyncRainTick();
+		return !PolytoneEarlyCompat.DISABLED && tick$tickWeatherAsync && !Diagnostic.isTemporaryDisableAsyncRainTick();
 	}
 
 	public static boolean isDeferredTextureTick() {
@@ -90,7 +92,7 @@ public class ConfigHelper {
 	}
 
 	public static boolean isParallelQueueRemoval() {
-		return particle$parallelQueueRemoval;
+		return !PolytoneEarlyCompat.DISABLED && particle$parallelQueueRemoval;
 	}
 
 	public static boolean isParallelQueueEviction() {
@@ -118,7 +120,7 @@ public class ConfigHelper {
 	}
 
 	public static boolean isTickRendererOnMainThread() {
-		return rendering$tickRendererOnMainThread;
+		return PolytoneEarlyCompat.DISABLED || rendering$tickRendererOnMainThread;
 	}
 
 	public static ParticleCleanupStrategy getParticleCleanupStrategy() {
