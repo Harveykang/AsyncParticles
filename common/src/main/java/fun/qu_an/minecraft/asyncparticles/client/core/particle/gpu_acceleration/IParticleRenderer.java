@@ -133,7 +133,17 @@ public interface IParticleRenderer extends Closeable {
 	 */
 	ParticleLayout awaitCompute();
 
-	void render(ParticleRenderType renderType);
+	IParticleBatchStrategy getBatchStrategy();
+
+	default void render(ParticleRenderType renderType) {
+		ParticleLayout layout = awaitCompute();
+		ParticleLayout.Slice slice = layout == null ? null : layout.slices().get(getBatchStrategy().renderKey(renderType));
+		if (slice != null) {
+			render(slice);
+		}
+	}
+
+	void render(ParticleLayout.Slice slice);
 
 	default void resize(int capacity) {
 		resize(capacity, true);

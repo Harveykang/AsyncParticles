@@ -8,7 +8,7 @@ import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.*;
 import fun.qu_an.minecraft.asyncparticles.client.util.MemStackUtil;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
-import it.unimi.dsi.fastutil.objects.Object2ReferenceOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ReferenceOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 import net.minecraft.client.Camera;
@@ -29,8 +29,9 @@ import static org.lwjgl.opengl.GL20C.GL_CURRENT_PROGRAM;
 public class GlTfParticleRenderer<C> implements IParticleRenderer {
 	private static final int SOURCE_SLOT_COUNT = 3;
 	private final IGlParticlePipeline<C> particlePipeline;
-	private final C pipelineState;
-	private final ParticleVertexFormat inputFormat;
+	private final C renderContext;
+	private final IParticleBatchStrategy batchStrategy = IParticleBatchStrategy.create();
+	private final VertexFormat inputFormat;
 	private final ParticleVertexBuffer[] sources = new ParticleVertexBuffer[SOURCE_SLOT_COUNT];
 	private ByteBuffer mappedBuffer;
 	private int processingSrcIdx = 0;
@@ -45,7 +46,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 	// append: temporarily stored particles
 	private final List<TextureSheetParticle> pendingAppends = new ReferenceArrayList<>();
 
-	private final Vec3[] camPositions = new Vec3[SOURCE_SLOT_COUNT];
+	private final Vec3[] snapshotCamPos = new Vec3[SOURCE_SLOT_COUNT];
 
 	private final ParticleVertexBuffer target;
 	private final int tf;
@@ -57,24 +58,24 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 	public GlTfParticleRenderer(int capacity, IGlParticlePipeline<C> particlePipeline) {
 		this.particlePipeline = particlePipeline;
 		this.inputFormat = particlePipeline.getInputFormat();
-		this.pipelineState = particlePipeline.createGlState();
+		this.renderContext = particlePipeline.createContext();
 		for (int i = 0; i < SOURCE_SLOT_COUNT; i++) {
 			sources[i] = new ParticleVertexBuffer(GL15C.GL_DYNAMIC_DRAW);
 			sources[i].bind();
-			inputFormat.glSetupBufferState(); // attributes
+			inputFormat.setupBufferState(); // attributes
 			layerBatches[i] = new ReferenceArrayList<>();
 			tickCount[i] = 0;
-			camPositions[i] = Vec3.ZERO;
+			snapshotCamPos[i] = Vec3.ZERO;
 		}
 
 		target = new ParticleVertexBuffer(GL15C.GL_STREAM_COPY);
 		target.bind();
-		ParticleVertexFormats.IDENTITY_PARTICLE.glSetupBufferState(); // attributes
+		ParticleVertexFormats.IDENTITY_PARTICLE.setupBufferState(); // attributes
 		ParticleVertexBuffer.unbind();
 
 		tf = Backends.glTf.genTransformFeedback();
 
-		resize(capacity);
+		resize(capacity, false);
 	}
 
 	@Override
@@ -96,7 +97,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 			int offsetRelativeToMap = extractAppendParticles(prevGpuCamPos, pendingAppends, layerBatches[pi]);
 			sources[pi].flush(offsetRelativeToMap, appendCount * vertexSize);
 			if (offsetRelativeToMap == 0) { // append-only mapping
-				camPositions[pi] = prevGpuCamPos;
+				snapshotCamPos[pi] = prevGpuCamPos;
 			}
 		}
 
@@ -116,6 +117,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 		}
 
 		particleLayout = null;
+		reuseCondition = null;
 		return Math.max(tickCount, appendCount);
 	}
 
@@ -142,10 +144,10 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 		}
 		final long bufferAddress = MemoryUtil.memAddress(mappedBuffer) + offsetRelativeToMap;
 
-		Map<IParticleBatchKey, List<TextureSheetParticle>> layerMap = new Object2ReferenceOpenHashMap<>(batches.size());
+		Map<IParticleBatchKey, List<TextureSheetParticle>> layerMap = new Object2ReferenceOpenCustomHashMap<>(batches.size(), LayerBatch.KEY_STRATEGY);
 		for (int i = end - appendCount; i < end; i++) {
 			TextureSheetParticle p = pending.get(i);
-			layerMap.computeIfAbsent(particlePipeline.batchKey(p), ignored -> new ReferenceArrayList<>()).add(p);
+			layerMap.computeIfAbsent(batchStrategy.batchKey(p), ignored -> new ReferenceArrayList<>()).add(p);
 		}
 
 		int baseCount = 0;
@@ -158,12 +160,12 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 				LayerBatch batch = LayerBatch.find(batches, key);
 				int layerAppend = list.size();
 				if (batch == null) {
-					batch = particlePipeline.createBatch(key, prevGpuCamPos);
+					batch = new LayerBatch(key);
 					batches.add(batch);
 				}
 				batch.appendOffset = baseCount;
 				batch.appendCount = layerAppend;
-				particlePipeline.extractBatch(pipelineState, list, batch, address, bufferAddress + baseWrite, prevGpuCamPos, true);
+				particlePipeline.extractBatch(renderContext, list, batch, address, bufferAddress + baseWrite, prevGpuCamPos, true);
 				baseWrite += layerAppend * vertexSize;
 				baseCount += layerAppend;
 			}
@@ -177,7 +179,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 			throw new IllegalStateException("Mapped buffer is not null");
 		}
 		int vertexSize = inputFormat.getVertexSize();
-		// Map the full source buffer : tick uses [0, particleLimit), append uses [particleLimit, 2*particleLimit)
+		// Map the full source buffer : tick uses [0, capacity), append uses [capacity, 2*capacity)
 		mappedBuffer = sources[processingSrcIdx].map(2 * this.capacity * vertexSize);
 	}
 
@@ -197,10 +199,10 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 			throw new IllegalStateException("Mapped buffer is null!");
 		}
 		int pi = processingSrcIdx;
-		camPositions[pi] = camPos;
+		snapshotCamPos[pi] = camPos;
 
-		final long bufferAddress = MemoryUtil.memAddress(mappedBuffer);
-		final int vertexSize = inputFormat.getVertexSize();
+		long bufferAddress = MemoryUtil.memAddress(mappedBuffer);
+		int vertexSize = inputFormat.getVertexSize();
 
 		List<LayerBatch> batches = layerBatches[pi];
 		batches.clear();
@@ -209,7 +211,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 		int baseCount = 0;
 		try (MemoryStack stack = MemStackUtil.stackPush()) {
 			final long address = stack.nmalloc(vertexSize);
-			for (Map.Entry<IParticleBatchKey, Collection<TextureSheetParticle>> entry : particlePipeline.groupParticles(particles).entrySet()) {
+			for (Map.Entry<IParticleBatchKey, Collection<TextureSheetParticle>> entry : batchStrategy.groupParticles(particles).entrySet()) {
 				Collection<TextureSheetParticle> collection = entry.getValue();
 				int size = collection.size();
 				if (size == 0) {
@@ -221,8 +223,8 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 						+ ", collection size: " + size);
 				}
 
-				LayerBatch batch = particlePipeline.createBatch(entry.getKey(), camPos);
-				int tickCount = particlePipeline.extractBatch(pipelineState, collection, batch, address, bufferAddress + position, camPos, false);
+				LayerBatch batch = new LayerBatch(entry.getKey());
+				int tickCount = particlePipeline.extractBatch(renderContext, collection, batch, address, bufferAddress + position, camPos, false);
 				position += tickCount * vertexSize;
 
 				if (tickCount > 0) {
@@ -259,10 +261,13 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 		if (usingIdx < 0) {
 			throw new IllegalStateException("No published source slot for GPU particle rendering");
 		}
+
+		List<LayerBatch> batches = layerBatches[usingIdx];
 		if (particleLayout == null) {
-			particleLayout = particlePipeline.buildGlLayout(pipelineState, layerBatches[usingIdx], capacity);
+			particleLayout = batchStrategy.buildGlLayout(batches, capacity);
 		}
-		IComputeReuseCondition condition = particlePipeline.prepareView(pipelineState, layerBatches[usingIdx], camera, partialTicks);
+
+		IComputeReuseCondition condition = batchStrategy.prepareView(batches, camera, partialTicks);
 		if (condition == null) {
 			reuseCondition = null;
 			return;
@@ -274,11 +279,15 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 		if (tf != 0) {
 			Backends.glTf.glBindTransformFeedback(tf);
 		}
-		particlePipeline.prepareGlCompute(pipelineState, camera, partialTicks, camPositions[usingIdx], particleLayout.totalCount(), tf, target.vbo);
+
+		batchStrategy.prepareGlCompute(particlePipeline.getGlShader(renderContext), camera, partialTicks,
+			snapshotCamPos[usingIdx], particleLayout.totalCount(), tf, target.vbo);
 
 		GL11C.glEnable(GL30C.GL_RASTERIZER_DISCARD);
 		Backends.glTf.glBeginTransformFeedback(GL11C.GL_POINTS);
-		particlePipeline.drawGlCompute(pipelineState, camera, partialTicks, camPositions[usingIdx], layerBatches[usingIdx], capacity);
+
+		batchStrategy.drawGlCompute(camera.getPosition(), batches, capacity);
+
 		Backends.glTf.glEndTransformFeedback();
 		GL11C.glDisable(GL30C.GL_RASTERIZER_DISCARD);
 		ParticleVertexBuffer.unbind();
@@ -287,6 +296,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 			Backends.glTf.glBindTransformFeedback(0);
 		}
 		GL30C.glUseProgram(prevProgram);
+
 		reuseCondition = condition;
 	}
 
@@ -299,15 +309,16 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 	}
 
 	@Override
-	public void render(ParticleRenderType renderType) {
+	public IParticleBatchStrategy getBatchStrategy() {
+		return batchStrategy;
+	}
+
+	@Override
+	public void render(ParticleLayout.Slice slice) {
 		if (particleLayout == null || reuseCondition == null) {
 			return;
 		}
 		RenderSystem.assertOnRenderThread();
-		ParticleLayout.Slice slice = particleLayout.slices().get(particlePipeline.renderKey(renderType));
-		if (slice == null) {
-			return;
-		}
 		BufferUploader.invalidate();
 
 		target.bind();
@@ -406,7 +417,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 		int boundVao = glGetInteger(GL30C.GL_VERTEX_ARRAY_BINDING);
 		int boundVbo = glGetInteger(GL15C.GL_ARRAY_BUFFER_BINDING);
 		replacement.bind();
-		inputFormat.glSetupBufferState();
+		inputFormat.setupBufferState();
 		GL30C.glBindVertexArray(boundVao);
 		GL15C.glBindBuffer(GL15C.GL_ARRAY_BUFFER, boundVbo == oldSource.vbo ? replacement.vbo : boundVbo);
 	}
@@ -443,7 +454,7 @@ public class GlTfParticleRenderer<C> implements IParticleRenderer {
 	public void reset() {
 		for (int i = 0; i < SOURCE_SLOT_COUNT; i++) {
 			tickCount[i] = 0;
-			camPositions[i] = Vec3.ZERO;
+			snapshotCamPos[i] = Vec3.ZERO;
 			layerBatches[i].clear();
 			if (sources[i].isMapped()) {
 				sources[i].unmap();

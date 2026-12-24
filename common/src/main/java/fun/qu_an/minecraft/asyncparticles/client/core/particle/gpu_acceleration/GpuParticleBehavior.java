@@ -4,8 +4,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.compat.Mappings;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
-import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
-import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlParticlePipeline;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
@@ -16,7 +14,6 @@ import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.ParticleHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.GlTfParticleRenderer;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.IGlParticlePipeline;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.MappingFailure;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
@@ -173,9 +170,7 @@ public class GpuParticleBehavior {
 
 	public IParticleRenderer createRenderer() {
 		if (Backends.isGl() && Backends.glTf.isSupported()) {
-			IGlParticlePipeline<?> pipeline = ImmPtlEarlyCompat.AVAILABLE
-				? new ImmPtlParticlePipeline() : new ParticlePipeline();
-			return new GlTfParticleRenderer<>(capacity, pipeline);
+			return new GlTfParticleRenderer<>(capacity, new ParticlePipeline());
 		}
 		throw new IllegalStateException("No compatible particle renderer found");
 	}
@@ -183,12 +178,12 @@ public class GpuParticleBehavior {
 	public void onClearParticles() {
 		gpuParticles.values().forEach(queue -> queue.forEach(ParticleHelper::removeIfAliveIgnoreExceptions));
 		gpuParticles.clear();
-		if (ParticleStormEarlyCompat.AVAILABLE && !ConfigHelper.isParticleStormGpuRendering()) {
-			ParticleStormCompat.close();
-		}
 		if (!ConfigHelper.isGpuParticles()) {
 			close();
 			return;
+		}
+		if (ParticleStormEarlyCompat.AVAILABLE && !ConfigHelper.isParticleStormGpuRendering()) {
+			ParticleStormCompat.close();
 		}
 		if (ModListHelper.TRACK_SODIUM_SPRITES) {
 			SodiumSpriteTracker.clear();
@@ -199,14 +194,18 @@ public class GpuParticleBehavior {
 	}
 
 	public void compute(Camera camera, float partialTick) {
-		if (renderer == null || renderer.isShouldSkip()) {
+		if (!hasGpuSnapshot()) {
 			return;
 		}
 		renderer.compute(camera, partialTick);
 	}
 
+	public boolean hasGpuSnapshot() {
+		return renderer != null && !renderer.isShouldSkip();
+	}
+
 	public ParticleLayout ensureComputeReady() {
-		if (renderer == null || renderer.isShouldSkip()) {
+		if (!hasGpuSnapshot()) {
 			return null;
 		}
 		return renderer.awaitCompute();
@@ -243,8 +242,11 @@ public class GpuParticleBehavior {
 		Diagnostic.onGpuMappingFailure(failure, failed);
 	}
 
-	public void close() {
+	public void reset() {
 		AsyncTickBehavior.getInstance().awaitParticleTasks();
+		if (ParticleStormEarlyCompat.AVAILABLE) {
+			ParticleStormCompat.close();
+		}
 		if (renderer != null) {
 			renderer.close();
 			renderer = null;
@@ -252,6 +254,10 @@ public class GpuParticleBehavior {
 		if (ModListHelper.TRACK_SODIUM_SPRITES) {
 			SodiumSpriteTracker.clear();
 		}
+	}
+
+	public void close() {
+		reset();
 		capacity = 4096;
 		perTickCameraPos = Vec3.ZERO;
 	}

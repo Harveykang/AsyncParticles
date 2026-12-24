@@ -47,31 +47,42 @@ public class TickParticleRecursiveAction<T extends Particle> extends RecursiveAc
 			}
 			right.join();
 		} else {
-			spliterator.forEachRemaining(particle -> {
-				if (!particle.isAlive()) {
-					return;
+			try {
+				spliterator.forEachRemaining(this::tickParticle);
+			} catch (StopTick ignored) {
+			}
+		}
+	}
+
+	private void tickParticle(T particle) {
+		if (!particle.isAlive()) {
+			return;
+		}
+		if (syncParticles != null && syncParticles.contains(particle)) {
+			return;
+		}
+		// Skip the first tick after the particle is added to the queue.
+		// GPU particles don't skip the first tick, but skip the first refresh.
+		// skip the first refresh will fix black destruction gpu particles.
+		if (isGpu || !((ParticleAddon) particle).asyncparticles$isTicked()) {
+			try {
+				engine.tickParticle(particle);
+			} catch (Throwable t) {
+				if (AsyncTickBehavior.getInstance().getExceptionHandler().onTickParticleException(particle, t)) {
+					throw new StopTick();
 				}
-				if (syncParticles != null && syncParticles.contains(particle)) {
-					return;
-				}
-				// Skip the first tick after the particle is added to the queue.
-				// GPU particles don't skip the first tick, but skip the first refresh.
-				// skip the first refresh will fix black destruction gpu particles.
-				if (isGpu || !((ParticleAddon) particle).asyncparticles$isTicked()) {
-					try {
-						engine.tickParticle(particle);
-					} catch (Throwable t) {
-						if (AsyncTickBehavior.getInstance().getExceptionHandler().onTickParticleException(particle, t)) {
-							return;
-						}
-					}
-					if (isGpu) {
-						return;
-					}
-					((ParticleAddon) particle).asyncparticles$setTicked();
-					((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
-				}
-			});
+			}
+			if (isGpu) {
+				return;
+			}
+			((ParticleAddon) particle).asyncparticles$setTicked();
+			((LightCachedParticleAddon) particle).asyncparticles$tickLightCache();
+		}
+	}
+
+	private static final class StopTick extends RuntimeException {
+		private StopTick() {
+			super(null, null, false, false);
 		}
 	}
 }

@@ -15,8 +15,6 @@ import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.client.renderer.GameRenderer;
@@ -30,69 +28,59 @@ import org.mesdag.particlestorm.particle.MolangParticleEngine;
 import org.mesdag.particlestorm.particle.MolangParticleInstance;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
 
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.StringJoiner;
 
 public class ParticleStormCompat {
 	private static final int MIN_CAPACITY = 256;
 	private static IParticleRenderer renderer;
 	private static int capacity;
-	private static int generation;
+	static int generation;
 	private static ClientLevel sourceLevel;
-	private static Layer renderingLayer;
 	static String lastGpuComputeShader = "none";
-	private static final Map<ParticleRenderType, Layer> GPU_LAYERS = new Reference2ReferenceOpenHashMap<>();
+	private static final Map<ParticleRenderType, List<IMolangParticleInstance>> CPU_PARTICLES = new Reference2ReferenceOpenHashMap<>();
 
-	private record Layer(List<IMolangParticleInstance> cpuParticles, int gpuCount) {
-	}
-
-	public static void afterTick(Map<ParticleRenderType, ? extends Collection<?>> particles, Camera camera) {
+	public static void afterTick(Map<ParticleRenderType, Queue<IMolangParticleInstance>> particles, Camera camera) {
 		ThreadUtil.assertOnMainThread();
 		generation++;
-		renderingLayer = null;
 		sourceLevel = Minecraft.getInstance().level;
-		GPU_LAYERS.clear();
+		CPU_PARTICLES.clear();
+
 		Map<ParticleRenderType, List<TextureSheetParticle>> snapshot = new Reference2ReferenceOpenHashMap<>();
 		int required = 0;
-		for (Map.Entry<ParticleRenderType, ? extends Collection<?>> entry : particles.entrySet()) {
-			Collection<?> queue = entry.getValue();
-			ParticleRenderType renderType = entry.getKey();
-			if (!supportedMaterial(renderType) || queue.isEmpty()) {
+		for (Map.Entry<ParticleRenderType, Queue<IMolangParticleInstance>> entry : particles.entrySet()) {
+			ParticleRenderType type = entry.getKey();
+			Queue<IMolangParticleInstance> queue = entry.getValue();
+			if (!supportedMaterial(type) || queue.isEmpty()) {
 				continue;
 			}
+
 			List<TextureSheetParticle> gpuParticles = null;
 			List<IMolangParticleInstance> cpuParticles = null;
-			for (Object value : queue) {
-				if (!(value instanceof IMolangParticleInstance particle)) {
-					continue;
-				}
+			for (IMolangParticleInstance particle : queue) {
 				if (particle.getLevel() == sourceLevel && supportedParticle(particle)) {
 					if (gpuParticles == null) {
-						if (ParticleStormEarlyCompat.VANILLA_ENGINE) {
-							gpuParticles = new ReferenceArrayList<>();
-						} else {
-							gpuParticles = new ReferenceArrayList<>(queue.size());
-						}
+						gpuParticles = new ReferenceArrayList<>(queue.size());
 					}
 					gpuParticles.add((TextureSheetParticle) particle);
-					if (ParticleStormEarlyCompat.VANILLA_ENGINE) {
-						((ParticleStormParticle) particle).asyncparticles$setGpuGeneration(generation);
-					}
-				} else if (!ParticleStormEarlyCompat.VANILLA_ENGINE) {
+				} else {
 					if (cpuParticles == null) {
 						cpuParticles = new ReferenceArrayList<>();
 					}
 					cpuParticles.add(particle);
 				}
 			}
-			if (gpuParticles == null) {
-				continue;
+			if (gpuParticles != null) {
+				snapshot.put(type, gpuParticles);
+				CPU_PARTICLES.put(type, cpuParticles == null ? Collections.emptyList() : cpuParticles);
+				required += gpuParticles.size();
 			}
-			snapshot.put(renderType, gpuParticles);
-			Layer layer = new Layer(cpuParticles == null ? Collections.emptyList() : cpuParticles, gpuParticles.size());
-			GPU_LAYERS.put(renderType, layer);
-			required += gpuParticles.size();
 		}
+
 		try {
 			resizeBuffers(required);
 			if (required == 0) {
@@ -106,7 +94,10 @@ public class ParticleStormCompat {
 			IParticleRenderer failed = renderer;
 			renderer = null;
 			capacity = 0;
-			release();
+			generation++;
+			sourceLevel = null;
+			lastGpuComputeShader = "none";
+			CPU_PARTICLES.clear();
 			Diagnostic.onGpuMappingFailure(e, failed);
 		}
 	}
@@ -150,82 +141,63 @@ public class ParticleStormCompat {
 	}
 
 	public static void beginFrame(float partialTick) {
-		renderingLayer = null;
 		if (renderer != null) {
 			renderer.beginFrame(partialTick);
 		}
 	}
 
+	public static boolean hasGpuParticles() {
+		return renderer != null && !renderer.isShouldSkip()
+			&& sourceLevel != null && sourceLevel == Minecraft.getInstance().level;
+	}
+
 	public static void compute(Camera camera, float partialTick) {
-		if (ConfigHelper.isParticleStormGpuRendering() && renderer != null && !renderer.isShouldSkip()
-			&& sourceLevel == Minecraft.getInstance().level) {
+		if (ConfigHelper.isParticleStormGpuRendering() && hasGpuParticles()) {
 			renderer.compute(camera, partialTick);
 		}
 	}
 
 	public static String debugInfo() {
-		if (!ParticleStormEarlyCompat.AVAILABLE) {
-			return "";
-		}
-		return ParticleStormEarlyCompat.VANILLA_ENGINE ? vanillaDebugInfo() : stormDebugInfo();
-	}
-
-	private static String stormDebugInfo() {
 		ParticleStormEngineAddon engine = (ParticleStormEngineAddon) (Object) MolangParticleEngine.INSTANCE;
-		return formatDebugInfo(engine.asyncparticles$getGroupedParticles(), engine.asyncparticles$getParticlesToAdd().size());
-	}
+		boolean enabled = ConfigHelper.isParticleStormGpuRendering();
+		int total = 0;
+		int selected = 0;
+		StringJoiner queues = new StringJoiner(", ", "[", "]");
+		for (Map.Entry<ParticleRenderType, Queue<IMolangParticleInstance>> entry : engine.asyncparticles$getGroupedParticles().entrySet()) {
+			int size = entry.getValue().size();
+			if (size > 0) {
+				List<IMolangParticleInstance> cpu = enabled ? CPU_PARTICLES.get(entry.getKey()) : null;
+				int gpu = cpu == null ? 0 : Math.max(0, size - cpu.size());
+				total += size;
+				selected += gpu;
+				queues.add("%s: %d (GPU: %d, CPU: %d)".formatted(entry.getKey(), size, gpu, size - gpu));
+			}
+		}
 
-	private static String vanillaDebugInfo() {
-		ParticleEngine engine = Minecraft.getInstance().particleEngine;
-		int pending = (int) engine.particlesToAdd.stream().filter(IMolangParticleInstance.class::isInstance).count();
-		return formatDebugInfo(engine.particles, pending);
-	}
-
-	private static String formatDebugInfo(Map<ParticleRenderType, ? extends Collection<?>> particles, int pending) {
-		Map<ParticleRenderType, Layer> selected = ConfigHelper.isParticleStormGpuRendering() ? GPU_LAYERS : Collections.emptyMap();
-		Map<ParticleRenderType, Integer> counts = particles.entrySet().stream()
-			.collect(Collectors.toMap(Map.Entry::getKey, e
-				-> (int) e.getValue().stream().filter(o -> o instanceof IMolangParticleInstance).count()));
 		return """
 			ParticleStorm particles: %d, pending: %d, emitters: %d,
 			ParticleStorm GPU-selected particles: %d, GPU buffer capacity: %d,
 			ParticleStorm last GPU compute shader: %s,
 			ParticleStorm queues (render type, size, path): %s""".formatted(
-			counts.values().stream().mapToInt(Integer::intValue).sum(),
-			pending,
-			MolangParticleEngine.INSTANCE.totalEmitterCount(),
-			selected.values().stream().mapToInt(Layer::gpuCount).sum(),
-			capacity,
-			lastGpuComputeShader,
-			counts.entrySet().stream()
-				.map(entry -> {
-					Layer layer = selected.get(entry.getKey());
-					return layer == null
-						? "%s: %d (CPU)".formatted(entry.getKey(), entry.getValue())
-						: "%s: %d (GPU: %d, CPU: %d)".formatted(entry.getKey(), entry.getValue(),
-						layer.gpuCount(), Math.max(0, entry.getValue() - layer.gpuCount()));
-				})
-				.collect(Collectors.joining(", ", "[", "]"))
-		);
+			total, engine.asyncparticles$getParticlesToAdd().size(), MolangParticleEngine.INSTANCE.totalEmitterCount(),
+			selected, capacity, lastGpuComputeShader, queues);
 	}
 
-	public static void renderLayer(ParticleRenderType type, Camera camera, float partialTick) {
-		renderingLayer = null;
-		Layer layer = GPU_LAYERS.get(type);
-		if (!ConfigHelper.isParticleStormGpuRendering() || renderer == null || layer == null || sourceLevel != Minecraft.getInstance().level
+	public static @Nullable Iterator<IMolangParticleInstance> render(ParticleRenderType type, Camera camera, float partialTick) {
+		List<IMolangParticleInstance> cpu = CPU_PARTICLES.get(type);
+		if (cpu == null || !ConfigHelper.isParticleStormGpuRendering() || !hasGpuParticles()
 			|| RenderSystem.getShader() == null
 			|| RenderSystem.getShader().getVertexFormat() != DefaultVertexFormat.PARTICLE) {
-			return;
+			return null;
 		}
-		if (!renderer.isShouldSkip()) {
-			if (ConfigHelper.getComputeExecutionStage() == ComputeExecutionStage.PARTICLE_RENDERING) {
-				renderer.compute(camera, partialTick);
-			}
-			if (renderer.awaitCompute() != null) {
-				drawBatch(type);
-				renderingLayer = layer;
-			}
+		if (ConfigHelper.getComputeExecutionStage() == ComputeExecutionStage.PARTICLE_RENDERING) {
+			renderer.compute(camera, partialTick);
 		}
+		if (renderer.awaitCompute() == null) {
+			return null;
+		}
+		drawBatch(type);
+		return cpu.iterator();
 	}
 
 	public static void renderDepth(ParticleRenderType type) {
@@ -256,16 +228,6 @@ public class ParticleStormCompat {
 		}
 	}
 
-	public static boolean isGpuParticle(Particle particle) {
-		return renderingLayer != null && particle instanceof ParticleStormParticle snapshot
-			&& snapshot.asyncparticles$getGpuGeneration() == generation;
-	}
-
-	public static @Nullable Iterator<IMolangParticleInstance> render(ParticleRenderType type, Camera camera, float partialTick) {
-		renderLayer(type, camera, partialTick);
-		return renderingLayer == null ? null : renderingLayer.cpuParticles().iterator();
-	}
-
 	public static void release() {
 		if (!ThreadUtil.isOnMainThread()) {
 			ThreadUtil.enqueueClientTask(ParticleStormCompat::release);
@@ -273,10 +235,9 @@ public class ParticleStormCompat {
 		}
 		generation++;
 		sourceLevel = null;
-		renderingLayer = null;
 		lastGpuComputeShader = "none";
+		CPU_PARTICLES.clear();
 		resizeBuffers(0);
-		GPU_LAYERS.clear();
 	}
 
 	public static void close() {
@@ -285,6 +246,9 @@ public class ParticleStormCompat {
 			renderer = null;
 		}
 		capacity = 0;
-		release();
+		generation++;
+		sourceLevel = null;
+		lastGpuComputeShader = "none";
+		CPU_PARTICLES.clear();
 	}
 }

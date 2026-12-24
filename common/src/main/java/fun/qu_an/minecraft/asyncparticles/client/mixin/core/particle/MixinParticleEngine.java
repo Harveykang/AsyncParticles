@@ -11,7 +11,6 @@ import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.TrackingEmitter;
@@ -85,11 +84,9 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 		Predicate<Particle> collected = predicate.and(list::add);
 
 		trackingEmitters.removeIf(collected);
-		engine.particles.values().forEach(queue -> queue.removeIf(collected));
-		if (engine == Minecraft.getInstance().particleEngine) {
-			GpuParticleBehavior.getInstance().getGpuParticles().values().forEach(queue -> queue.removeIf(collected));
-			AsyncTickBehavior.getInstance().removeSyncParticlesIf(predicate);
-		}
+		engine.particles.values().forEach(queue -> queue.removeIf(predicate));
+		GpuParticleBehavior.getInstance().getGpuParticles().values().forEach(queue -> queue.removeIf(predicate));
+		AsyncTickBehavior.getInstance().removeSyncParticlesIf(predicate);
 		asyncparticles$tickQueue.removeIf(collected);
 		asyncparticles$deferredQueue.removeIf(collected);
 
@@ -129,6 +126,6 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 
 	@Inject(method = "clearParticles", at = @At("HEAD"))
 	public void onClearParticles(CallbackInfo ci) {
-		ParticleHelper.clearParticles((ParticleEngine) (Object) this);
+		ParticleHelper.onClearParticles((ParticleEngine) (Object) this);
 	}
 }

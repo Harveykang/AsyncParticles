@@ -1,17 +1,19 @@
 #version 150
 
-in vec3 OldPosition;
+in vec3 oPosition;
 in vec3 Position;
-in vec2 Size;
+in vec2 Sizes;
 in vec2 UVMin;
 in vec2 UVMax;
+in vec4 oColor;
 in vec4 Color;
+in vec2 Rolls;
 in ivec2 Light;
-in vec3 OldRotation;
-in vec4 RotationAndMode;
+in vec4 Rotations; // Previous XY, current XY
 in vec4 Facing;
+in int FacingMode;
 #ifdef IMM_PTL_CLIPPING
-in vec3 BoundingBoxCenter;
+in vec3 ImmPtl_BBCenter;
 uniform vec4 ImmPtl_PortalPlane;
 #endif
 
@@ -42,45 +44,54 @@ void main() {
     // SFPEW requires a position even with rasterizer discard enabled.
     gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
 #endif
-    vec3 pos = mix(OldPosition, Position, PartialTick) + CameraOffset;
-    // In 1.20.1 CameraLeft is the rotated +X axis, so use ParticleStorm's positive Z roll.
-    float roll = mix(OldRotation.z, RotationAndMode.z, PartialTick);
-
+    vec3 pos = mix(oPosition, Position, PartialTick);
+    vec2 uvMin = UVMin;
+    vec2 uvMax = UVMax;
     // Adapted from gl_particle_transformfeedback.vert for rectangular Size and one tick color.
     // Original algorithm: MoePus / Flerovium, under LGPL before its merge into Sodium.
     // https://github.com/MoePus/Flerovium/blob/e7e43403191613c77b0beded2f12136897c5041c/src/main/java/com/moepus/flerovium/mixins/Particle/SingleQuadParticleMixin.java#L89
     // https://github.com/MoePus/Flerovium/blob/e7e43403191613c77b0beded2f12136897c5041c/LICENSE
-    vec2 size = Size;
+    vec2 size = Sizes;
 #ifdef IMM_PTL_CLIPPING
-    vec3 boxCenter = BoundingBoxCenter + (OldPosition - Position) * (1.0 - PartialTick);
-    if (dot(ImmPtl_PortalPlane.xyz, boxCenter) + ImmPtl_PortalPlane.w <= 0.0) {
+    vec3 center = ImmPtl_BBCenter + (pos - Position);
+    if (dot(ImmPtl_PortalPlane.xyz, center) + ImmPtl_PortalPlane.w <= 0.0) {
         size = vec2(0.0);
     }
 #endif
-    vec2 ss = sin(roll) * size;
-    vec2 cs = cos(roll) * size;
-    vec2 a = cs - ss.yx;
-    vec2 b = cs + ss.yx;
-    vec3 c = a.x * CameraLeft + b.y * CameraUp;
-    vec3 d = b.x * CameraLeft - a.y * CameraUp;
+    pos += CameraOffset;
+    // In 1.20.1 CameraLeft is the rotated +X axis, so use ParticleStorm's positive Z roll.
+    float roll = mix(Rolls.x, Rolls.y, PartialTick);
+    float s = sin(roll);
+    float cs = cos(roll);
+    vec3 right = -(CameraLeft * cs + CameraUp * s) * size.x;
+    vec3 up = (-CameraLeft * s + CameraUp * cs) * size.y;
+
+    if (dot(cross(right, up), pos) > 0.0) {
+        right = -right;
+        float u = uvMin.x;
+        uvMin.x = uvMax.x;
+        uvMax.x = u;
+    }
+    vec3 c = up - right;
+    vec3 d = -up - right;
 
     Position_0 = pos - c;// left bottom
-    UV0_0 = UVMax; // maxU, maxV
+    UV0_0 = uvMax; // maxU, maxV
     Color_0 = Color;
     UV2_0 = Light;
 
     Position_1 = pos - d;// left top
-    UV0_1 = vec2(UVMax.x, UVMin.y); // maxU, minV
+    UV0_1 = vec2(uvMax.x, uvMin.y); // maxU, minV
     Color_1 = Color;
     UV2_1 = Light;
 
     Position_2 = pos + c;// right top
-    UV0_2 = UVMin; // minU, minV
+    UV0_2 = uvMin; // minU, minV
     Color_2 = Color;
     UV2_2 = Light;
 
     Position_3 = pos + d;// right bottom
-    UV0_3 = vec2(UVMin.x, UVMax.y); // minU, maxV
+    UV0_3 = vec2(uvMin.x, uvMax.y); // minU, maxV
     Color_3 = Color;
     UV2_3 = Light;
 }

@@ -31,6 +31,12 @@ public final class SodiumSpriteTracker {
 		collecting = previous;
 	}
 
+	public static void markSpriteActive(TextureAtlasSprite sprite) {
+		if (sprite != null && sprite.contents() instanceof SpriteContentsExtended animated && animated.sodium$hasAnimation()) {
+			animated.sodium$setActive(true);
+		}
+	}
+
 	public static void markPublishedSprites() {
 		if (animateOnlyVisibleTextures() && !published.isEmpty()) {
 			published.forEach(sprite -> sprite.sodium$setActive(true));

@@ -2,7 +2,6 @@ package fun.qu_an.minecraft.asyncparticles.client.compat;
 
 import dev.architectury.injectables.annotations.ExpectPlatform;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightEarlyCompat;
-import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionUtil;
 import org.sinytra.connector.loader.ConnectorEarlyLoader;
 
@@ -127,15 +126,6 @@ public class ModListHelper {
 	/* Particle Storm */
 	public static final boolean PARTICLE_STORM_LOADED = isModLoaded("particlestorm");
 	public static final boolean FABRIC_PARTICLE_STORM_LOADED = isFabricModLoaded("particlestorm");
-	public static final boolean FORGE_PARTICLE_STORM_LOADED = isForgeModLoaded("particlestorm");
-	public static final boolean PARTICLE_STORM_LATER_THAN_1_4_3_1 = PARTICLE_STORM_LOADED
-		&& versionCheck("particlestorm", ParticleStormEarlyCompat.MIN_VERSION, null);
-	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_5_0 = FORGE_PARTICLE_STORM_LOADED
-		&& versionCheck("particlestorm", "1.5.0", null);
-	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_5_4 = FORGE_PARTICLE_STORM_LOADED
-		&& versionCheck("particlestorm", "1.5.4", null);
-	public static final boolean FORGE_PARTICLE_STORM_LATER_THAN_1_6_0 = FORGE_PARTICLE_STORM_LOADED
-		&& versionCheck("particlestorm", "1.6.0", null);
 	/* Confluence: Otherworld */
 	public static final boolean CONFLUENCE_LOADED = isModLoaded("confluence");
 	/* Opal Light */

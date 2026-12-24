@@ -38,14 +38,8 @@ public class ParticleHelper {
 		return IterationSafeEvictingQueue.newInstance(initSize, ConfigHelper.getParticleLimit(), ParticleHelper::onEvict);
 	}
 
-	public static void clearParticles(ParticleEngine engine) {
-		// Keep other particle engines from resetting our internal state.
-		boolean active = engine == Minecraft.getInstance().particleEngine;
-		if (active) {
-			AsyncTickBehavior.getInstance().reset();
-		} else {
-			AsyncTickBehavior.getInstance().awaitParticleTasks();
-		}
+	public static void onClearParticles(ParticleEngine engine) {
+		AsyncTickBehavior.getInstance().reset();
 		ParticleEngineAddon addon = (ParticleEngineAddon) engine;
 		addon.asyncparticles$switchToTickQueue();
 		addon.asyncparticles$discardParticlesToAdd();
@@ -58,12 +52,7 @@ public class ParticleHelper {
 		engine.trackingEmitters = BusyWaitEvictingQueue.newInstance(AsyncParticlesConfig.MIN_PARTICLE_LIMIT / 4,
 			ConfigHelper.getParticleLimit(), ParticleHelper::onEvict);
 		engine.particles.values().forEach(queue -> queue.forEach(ParticleHelper::removeIfAliveIgnoreExceptions));
-		if (active) {
-			onClearParticles();
-		}
-	}
 
-	public static void onClearParticles() {
 		GpuParticleBehavior.getInstance().onClearParticles();
 		if (OpalLightEarlyCompat.AVAILABLE) {
 			OpalLightCompat.clear();
@@ -121,10 +110,6 @@ public class ParticleHelper {
 			}
 		} catch (Exception ignored) {
 		}
-	}
-
-	public static void onEvictIgnoreExceptions(Particle particle) {
-		onDiscardToAdd(Minecraft.getInstance().particleEngine, particle);
 	}
 
 	public static void onDiscardToAdd(ParticleEngine engine, Particle particle) {
