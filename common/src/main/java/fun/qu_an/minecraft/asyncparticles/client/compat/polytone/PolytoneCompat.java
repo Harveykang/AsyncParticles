@@ -4,7 +4,6 @@ import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.LevelBundle;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
-import net.mehvahdjukaar.polytone.particle.CustomParticleType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
@@ -29,9 +28,6 @@ public class PolytoneCompat {
 	}
 
 	public static boolean shouldSync(Particle particle) {
-		if (!PolytoneEarlyCompat.AVAILABLE) {
-			return particle instanceof CustomParticleType.Instance;
-		}
 		return particle instanceof PolytoneParticleAddon polytone
 			&& (!ConfigHelper.isPolytoneAsyncTick()
 			|| (ConfigHelper.isPolytoneGpuOnlyAsyncTick() && !polytone.asyncparticles$canRenderFast()));

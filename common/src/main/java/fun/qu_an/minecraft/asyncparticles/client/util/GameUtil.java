@@ -14,6 +14,7 @@ import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.lighting.LayerLightEventListener;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 import java.util.function.Predicate;
 
@@ -22,6 +23,7 @@ import static org.joml.Math.max;
 
 public class GameUtil {
 	public static final ParticleThreadLocal<BlockPos.MutableBlockPos> SHARED_POS = ParticleThreadLocal.withInitial(ThreadUtil::isOnMainThread, BlockPos.MutableBlockPos::new);
+	public static final ParticleThreadLocal<Vector3f> SHARED_VEC3F = ParticleThreadLocal.withInitial(ThreadUtil::isOnMainThread, Vector3f::new);
 	private static final AABB INFINITE_AABB = new AABB(Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
 
 	public static AABB infinityAABB() {

@@ -22,7 +22,7 @@ public class MixinLevelRenderer {
 	@ModifyExpressionValue(method = "addParticleInternal(Lnet/minecraft/core/particles/ParticleOptions;ZZDDDDDD)Lnet/minecraft/client/particle/Particle;",
 		require = 0, expect = 0, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getPosition()Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 getParticleCameraPos(Vec3 original) {
-		return ((ImmPtlCompat.RemoteView) level).asyncparticles$getParticleCameraPos(original);
+		return ((ImmPtlCompat.ParticleView) level).asyncparticles$getParticleCameraPos(original);
 	}
 
 	@WrapOperation(method = "addParticleInternal(Lnet/minecraft/core/particles/ParticleOptions;ZZDDDDDD)Lnet/minecraft/client/particle/Particle;",
@@ -31,6 +31,9 @@ public class MixinLevelRenderer {
 	private Particle createParticle(ParticleEngine engine, ParticleOptions options, double x, double y, double z,
 									double dx, double dy, double dz, Operation<Particle> original) {
 		ClientLevel previous = ImmPtlCompat.SPAWN_LEVEL.get();
+		if (previous == level) {
+			return original.call(engine, options, x, y, z, dx, dy, dz);
+		}
 		ImmPtlCompat.SPAWN_LEVEL.set(level);
 		try {
 			return original.call(engine, options, x, y, z, dx, dy, dz);

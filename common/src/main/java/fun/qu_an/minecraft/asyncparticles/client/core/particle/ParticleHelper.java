@@ -4,6 +4,8 @@ import fun.qu_an.minecraft.asyncparticles.client.addon.LightCachedParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleEngineAddon;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.a_good_place.AGoodPlaceCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.opallight.OpalLightEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneCompat;
@@ -60,8 +62,11 @@ public class ParticleHelper {
 		if (ModListHelper.A_GOOD_PLACE_LOADED) {
 			AGoodPlaceCompat.onParticleEngineClear();
 		}
-		if (PolytoneEarlyCompat.SUPPORTED) {
+		if (PolytoneEarlyCompat.SAFETY_ENABLED) {
 			PolytoneCompat.onParticleEngineClear();
+		}
+		if (ImmPtlEarlyCompat.AVAILABLE) {
+			ImmPtlCompat.onParticleEngineClear();
 		}
 	}
 

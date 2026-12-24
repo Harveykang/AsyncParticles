@@ -20,13 +20,17 @@ public final class ImmPtlCompat {
 	}
 
 	public static int getLevelId(ClientLevel level) {
-		return level == null ? 0 : ((RemoteView) level).asyncparticles$getLevelId();
+		return level == null ? 0 : ((ParticleView) level).asyncparticles$getLevelId();
 	}
 
-	public interface RemoteView {
+	public static void onParticleEngineClear() {
+		SPAWN_LEVEL.remove();
+	}
+
+	public interface ParticleView {
 		int asyncparticles$getLevelId();
 
-		void asyncparticles$setRemoteCameraPos(Vec3 pos);
+		void asyncparticles$setParticleCameraPos(Vec3 pos);
 
 		Vec3 asyncparticles$getParticleCameraPos(Vec3 original);
 	}

@@ -1,9 +1,11 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl;
 
 import com.mojang.blaze3d.vertex.VertexFormat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ParticlePipeline;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ShaderCompiler;
+import fun.qu_an.minecraft.asyncparticles.client.util.GameUtil;
 import net.minecraft.client.Camera;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3fc;
@@ -56,7 +58,10 @@ public class ParticleTransformFeedbackShader {
 		GL20C.glUseProgram(programId);
 		GL20C.glUniform1f(PartialTick, partialTicks);
 
-		Vector3fc left = camera.getLeftVector();
+		// ImmPtl Updated uses -X for transformed cameras, but 1.20.1 particle quads use +X.
+		Vector3fc left = ModListHelper.IMMERSIVE_PORTALS_UPDATED_LOADED
+			? camera.rotation().transformPositiveX(GameUtil.SHARED_VEC3F.get())
+			: camera.getLeftVector();
 		Vector3fc up = camera.getUpVector();
 		GL20C.glUniform3f(CameraLeft, left.x(), left.y(), left.z());
 		GL20C.glUniform3f(CameraUp, up.x(), up.y(), up.z());

@@ -1,6 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle.tick;
 
-import com.llamalad7.mixinextras.sugar.Local;
 import fun.qu_an.minecraft.asyncparticles.client.addon.LightCachedParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleEngineAddon;
@@ -26,8 +25,7 @@ import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 import java.util.*;
 import java.util.function.BiConsumer;
@@ -47,11 +45,13 @@ public abstract class MixinParticleEngine implements ParticleEngineAddon {
 	@Shadow
 	protected ClientLevel level;
 
-	@Inject(method = "tickParticle", at = @At(value = "INVOKE", target = "Lnet/minecraft/CrashReport;forThrowable(Ljava/lang/Throwable;Ljava/lang/String;)Lnet/minecraft/CrashReport;"))
-	public void onTickParticle(Particle particle, CallbackInfo ci, @Local Throwable t) {
-		if (ConfigHelper.isAsyncParticleTick()) {
+	@ModifyArg(method = "tickParticle", index = 0, at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/CrashReport;forThrowable(Ljava/lang/Throwable;Ljava/lang/String;)Lnet/minecraft/CrashReport;"))
+	private Throwable onTickParticle(Throwable t) {
+		if (ThreadUtil.isOnParticleThread()) {
 			throw ExceptionUtil.toThrowDirectly(t);
 		}
+		return t;
 	}
 
 	/**

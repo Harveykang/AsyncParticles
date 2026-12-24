@@ -164,19 +164,20 @@ class ClothConfigMenus {
 				.setTooltip(Component.translatable("config.asyncparticles.tick.animationTickMode.tooltip"))
 				.setSaveConsumer(newValue -> displayConfig.tick.animationTickMode = newValue)
 				.setTooltipSupplier(() -> {
-					if (REIGNOFNETHER_LOADED || IMMERSIVE_PORTALS_LOADED || PARTICLE_STORM_LOADED) {
+					if (REIGNOFNETHER_LOADED || IMMERSIVE_PORTALS_LOADED || PARTICLE_STORM_LOADED || PolytoneEarlyCompat.DISABLED) {
 						return incompatibilityTooltip(
 							Component.translatable("config.asyncparticles.tick.animationTickMode.tooltip"),
 							REIGNOFNETHER_LOADED ? "Reign of Nether" : null,
 							IMMERSIVE_PORTALS_LOADED ? "Immersive Portals" : null,
-							PARTICLE_STORM_LOADED ? "ParticleStorm" : null);
+							PARTICLE_STORM_LOADED ? "ParticleStorm" : null,
+							PolytoneEarlyCompat.DISABLED ? "Polytone" : null);
 					} else {
 						return Optional.of(new MutableComponent[]{
 							Component.translatable("config.asyncparticles.tick.animationTickMode.tooltip")
 						});
 					}
 				})
-				.setRequirement(() -> !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED && !PARTICLE_STORM_LOADED)
+				.setRequirement(() -> !REIGNOFNETHER_LOADED && !IMMERSIVE_PORTALS_LOADED && !PARTICLE_STORM_LOADED && !PolytoneEarlyCompat.DISABLED)
 				.build(), originalConfig.tick.animationTickMode))
 			.addEntry(modifyOriginal(entryBuilder
 				.startSelector(Component.translatable("config.asyncparticles.tick.particleAsyncMode"),
@@ -458,23 +459,27 @@ class ClothConfigMenus {
 			.build(), originalMixinConfig.isImmersivePortalsMixinEnabled()));
 		@SuppressWarnings("rawtypes")
 		List<AbstractConfigListEntry> polytoneEntries = new ArrayList<>();
-		AbstractConfigListEntry<Boolean> polytoneMixin = modifyOriginal(entryBuilder
-			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.polytone.mixin"),
-				displayMixinConfig.isPolytoneMixinEnabled())
-			.setDefaultValue(defaultMixinConfig.isPolytoneMixinEnabled())
-			.setTooltip(compatMixinTooltip("polytone", "Polytone", PolytoneEarlyCompat.SUPPORTED,
+		MixinMode mode = displayMixinConfig.getPolytoneMixinMode();
+		MixinMode supported = PolytoneEarlyCompat.getSupportedMode();
+		AbstractConfigListEntry<MixinMode> polytoneMixin = modifyOriginal(entryBuilder
+			.startSelector(Component.translatable("config.asyncparticles.mod-compat.polytone.mixin"),
+				supported == MixinMode.FULL || mode == MixinMode.FULL ? MixinMode.values()
+					: new MixinMode[]{MixinMode.DEFAULT, MixinMode.OFF, MixinMode.SAFE}, mode)
+			.setNameProvider(value -> Component.translatable("config.asyncparticles.enum.MixinMode." + value.name()))
+			.setDefaultValue(defaultMixinConfig.getPolytoneMixinMode())
+			.setTooltip(compatMixinTooltip("polytone", "Polytone", supported != MixinMode.OFF,
 				PolytoneEarlyCompat.MIN_VERSION, PolytoneEarlyCompat.MAX_TESTED_VERSION))
-			.setSaveConsumer(displayMixinConfig::setPolytoneMixinEnabled)
+			.setSaveConsumer(displayMixinConfig::setPolytoneMixinMode)
+			.setRequirement(() -> supported != MixinMode.OFF)
 			.requireRestart()
-			.build(), originalMixinConfig.isPolytoneMixinEnabled());
-		polytoneMixin.setRequirement(() -> PolytoneEarlyCompat.SUPPORTED || polytoneMixin.getValue());
+			.build(), originalMixinConfig.getPolytoneMixinMode());
 		AbstractConfigListEntry<Boolean> polytoneAsyncTick = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.polytone.asyncTick"),
 				displayConfig.polytone.asyncTick)
 			.setDefaultValue(defaultConfig.polytone.asyncTick)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.polytone.asyncTick.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.polytone.asyncTick = newValue)
-			.setRequirement(() -> PolytoneEarlyCompat.SUPPORTED && polytoneMixin.getValue())
+			.setRequirement(() -> supported == MixinMode.FULL && polytoneMixin.getValue() == MixinMode.FULL)
 			.build(), originalConfig.polytone.asyncTick);
 		AbstractConfigListEntry<Boolean> polytoneGpuRendering = modifyOriginal(entryBuilder
 			.startBooleanToggle(Component.translatable("config.asyncparticles.mod-compat.polytone.gpuRendering"),
@@ -482,7 +487,7 @@ class ClothConfigMenus {
 			.setDefaultValue(defaultConfig.polytone.gpuRendering)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.polytone.gpuRendering.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.polytone.gpuRendering = newValue)
-			.setRequirement(() -> PolytoneEarlyCompat.SUPPORTED && polytoneMixin.getValue() && polytoneAsyncTick.getValue()
+			.setRequirement(() -> supported == MixinMode.FULL && polytoneMixin.getValue() == MixinMode.FULL && polytoneAsyncTick.getValue()
 				&& Backends.supportsGpuAcceleration())
 			.build(), originalConfig.polytone.gpuRendering);
 		AbstractConfigListEntry<Boolean> polytoneGpuOnlyAsyncTick = modifyOriginal(entryBuilder
@@ -491,7 +496,7 @@ class ClothConfigMenus {
 			.setDefaultValue(defaultConfig.polytone.gpuOnlyAsyncTick)
 			.setTooltip(Component.translatable("config.asyncparticles.mod-compat.polytone.gpuOnlyAsyncTick.tooltip"))
 			.setSaveConsumer(newValue -> displayConfig.polytone.gpuOnlyAsyncTick = newValue)
-			.setRequirement(() -> PolytoneEarlyCompat.SUPPORTED && polytoneMixin.getValue()
+			.setRequirement(() -> supported == MixinMode.FULL && polytoneMixin.getValue() == MixinMode.FULL
 				&& polytoneAsyncTick.getValue() && polytoneGpuRendering.getValue())
 			.build(), originalConfig.polytone.gpuOnlyAsyncTick);
 		polytoneEntries.add(polytoneMixin);

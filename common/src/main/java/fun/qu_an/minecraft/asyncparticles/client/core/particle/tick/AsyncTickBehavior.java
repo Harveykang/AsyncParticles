@@ -6,6 +6,7 @@ import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneCompat;
+import fun.qu_an.minecraft.asyncparticles.client.compat.polytone.PolytoneEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.DevRuntimeDebug;
 import fun.qu_an.minecraft.asyncparticles.client.config.MixinConfigHelper;
@@ -69,7 +70,7 @@ public class AsyncTickBehavior {
 	private Consumer<String> debugConsumer;
 	private boolean particlePhase;
 	private final AtomicLong timeUsageNano = new AtomicLong(0L);
-	private volatile LevelBundle levelBundle;
+	private LevelBundle levelBundle;
 
 	{
 		AtomicInteger workerCount = new AtomicInteger(1);
@@ -148,6 +149,7 @@ public class AsyncTickBehavior {
 
 	public void preTick(boolean isTailTick) {
 		tickTaskHelper.waitForCompletion(exceptionHandler::tickExceptionally);
+		tryReload();
 		this.isTailTick = isTailTick;
 		if (!LevelBundle.isLevelRunning()) {
 			return;
@@ -268,8 +270,12 @@ public class AsyncTickBehavior {
 		}
 	}
 
+	@SuppressWarnings("ConstantValue")
 	public void reload() { // Redirect to clearParticles
-		Minecraft.getInstance().particleEngine.clearParticles();
+		ParticleEngine particleEngine = Minecraft.getInstance().particleEngine;
+		if (particleEngine != null) {
+			particleEngine.clearParticles();
+		}
 	}
 
 	public void awaitParticleTasks() {
@@ -339,7 +345,8 @@ public class AsyncTickBehavior {
 		return syncParticleTypes.contains(((ParticleAddon) particle).asyncparticles$getRealClass())
 			|| DevRuntimeDebug.isSyncAllParticles()
 			|| (ModListHelper.PARTICLE_STORM_LOADED && ParticleStormEarlyCompat.shouldSync(particle))
-			|| (ModListHelper.POLYTONE_CUSTOM_PARTICLES_EXISTS && PolytoneCompat.shouldSync(particle));
+			|| (ModListHelper.POLYTONE_LOADED && (PolytoneEarlyCompat.AVAILABLE
+				? PolytoneCompat.shouldSync(particle) : PolytoneEarlyCompat.isCustomParticle(particle)));
 	}
 
 	public boolean shouldSyncAnimateTick(Object block) {

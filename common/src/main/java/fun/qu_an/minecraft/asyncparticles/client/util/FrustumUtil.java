@@ -1,9 +1,12 @@
 package fun.qu_an.minecraft.asyncparticles.client.util;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.joml.FrustumIntersection;
 
 import java.lang.invoke.MethodHandles;
@@ -51,6 +54,11 @@ public class FrustumUtil {
 		} catch (Throwable t) {
 			throw new ExceptionInInitializerError(t);
 		}
+	}
+
+	public static @Nullable Frustum getFrustum() {
+		LevelRenderer renderer = Minecraft.getInstance().levelRenderer;
+		return renderer.capturedFrustum != null ? renderer.capturedFrustum : renderer.cullingFrustum;
 	}
 
 	public static void getFrustumPlanes(FrustumIntersection intersection, FloatBuffer buffer) {

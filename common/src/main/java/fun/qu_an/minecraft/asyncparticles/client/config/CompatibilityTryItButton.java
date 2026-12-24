@@ -218,7 +218,7 @@ public class CompatibilityTryItButton extends Button {
 		config.particleStorm.gpuRendering = modified.particleStorm.gpuRendering;
 		config.opalLight.gpuRenderingCompatibility = modified.opalLight.gpuRenderingCompatibility;
 		config.opalLight.destructionColorPrediction = modified.opalLight.destructionColorPrediction;
-		mixinConfig.setPolytoneMixinEnabled(mixinModified.isPolytoneMixinEnabled());
+		mixinConfig.setPolytoneMixinMode(mixinModified.getPolytoneMixinMode());
 		mixinConfig.setParticleStormMixinEnabled(mixinModified.isParticleStormMixinEnabled());
 		mixinConfig.setOpalLightMixinEnabled(mixinModified.isOpalLightMixinEnabled());
 		mixinConfig.setContraptionNoParticleCollision(mixinModified.getContraptionNoParticleCollision());

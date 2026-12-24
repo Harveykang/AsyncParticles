@@ -47,8 +47,8 @@ public class MixinConfigHelper {
 		return CONFIG.isImmersivePortalsMixinEnabled();
 	}
 
-	public static boolean isPolytoneMixinEnabled() {
-		return CONFIG.isPolytoneMixinEnabled();
+	public static MixinMode getPolytoneMixinMode() {
+		return CONFIG.getPolytoneMixinMode();
 	}
 
 	public static boolean isParticleStormMixinEnabled() {

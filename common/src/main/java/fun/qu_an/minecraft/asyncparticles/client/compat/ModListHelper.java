@@ -25,7 +25,6 @@ public class ModListHelper {
 	/* Sodium Extra */
 	public static final boolean FABRIC_SODIUM_EXTRA_LOADED = isFabricModLoaded("sodium-extra");
 	/* IRIS */
-	// What the hell of compatibility is this!
 	public static final boolean IRIS_LIKE_LOADED = isModLoaded("iris") || isModLoaded("oculus");
 	public static final boolean FABRIC_IRIS_LOADED = isFabricModLoaded("iris");
 	public static final boolean FORGE_IRIS_LIKE_LOADED = isForgeModLoaded("iris") || isForgeModLoaded("oculus");
@@ -147,8 +146,6 @@ public class ModListHelper {
 	public static final boolean PARTICLE_CORE_LOADED = isModLoaded("particle_core");
 	/* Polytone */
 	public static final boolean POLYTONE_LOADED = isModLoaded("polytone");
-	public static final boolean POLYTONE_CUSTOM_PARTICLES_EXISTS = POLYTONE_LOADED
-		&& classExists("net.mehvahdjukaar.polytone.particle.CustomParticleType$Instance");
 	/* Goop */
 	public static final boolean GOOP_LOADED = isModLoaded("goop");
 	/* Async */
@@ -173,6 +170,12 @@ public class ModListHelper {
 
 	@ExpectPlatform
 	public static boolean versionCheck(String modId, String minInclusive, String maxExclusive) {
+		ExceptionUtil.throwAssertionError();
+		return true;
+	}
+
+	@ExpectPlatform
+	public static boolean versionCheck(String modId, String minVersion, boolean minInclusive, String maxVersion, boolean maxInclusive) {
 		// Suppressing the ConstantValue check because this is a generated method.
 		ExceptionUtil.throwAssertionError();
 		return true;

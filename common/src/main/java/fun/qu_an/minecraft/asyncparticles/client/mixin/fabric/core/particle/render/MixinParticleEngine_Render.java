@@ -89,8 +89,8 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 			}
 		}
 
-		Frustum frustum = asyncparticle$getFrustum();
-		ParticleCullingMode particleCullingMode = ConfigHelper.getParticleCullingMode();
+		Frustum frustum = FrustumUtil.getFrustum();
+		ParticleCullingMode particleCullingMode = frustum == null ? ParticleCullingMode.DISABLED : ConfigHelper.getParticleCullingMode();
 		for (ParticleRenderType particleRenderType : RENDER_ORDER) {
 			// FABRIC skips NO_RENDER
 //				if (particleRenderType == ParticleRenderType.NO_RENDER) {

@@ -99,7 +99,7 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 				default -> true;
 			};
 			case "compat" -> switch (split[1]) {
-				case "polytone" -> "always".equals(split[2]) ? PolytoneEarlyCompat.SUPPORTED : PolytoneEarlyCompat.AVAILABLE;
+				case "polytone" -> "safety".equals(split[2]) ? PolytoneEarlyCompat.SAFETY_ENABLED : PolytoneEarlyCompat.AVAILABLE;
 				case "opallight" -> OpalLightEarlyCompat.AVAILABLE;
 				case "particlestorm" -> ParticleStormEarlyCompat.AVAILABLE;
 				case "particlerain" -> PARTICLERAIN_LOADED;
