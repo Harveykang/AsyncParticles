@@ -41,7 +41,7 @@
   "config.asyncparticles.rendering.cullWeathers": "天气剔除",
   "config.asyncparticles.rendering.cullWeathers.tooltip": "启用时会剔除不可见（位于视锥体外）的天气。",
   "config.asyncparticles.rendering.gpuAcceleration": "GPU 加速粒子渲染",
-  "config.asyncparticles.rendering.gpuAcceleration.tooltip": "使用 GPU 加速粒子渲染，提升帧率并降低 CPU 负载。\n仅在开启了异步粒子刻时生效。",
+  "config.asyncparticles.rendering.gpuAcceleration.tooltip": "使用 GPU 加速粒子渲染，提升帧率并降低 CPU 负载。",
   "config.asyncparticles.rendering.appendNewParticlesToRenderer": "向 GPU 渲染器追加新粒子",
   "config.asyncparticles.rendering.appendNewParticlesToRenderer.tooltip": "禁用可以获得更好的游戏刻性能，但会导致粒子的第一刻内容不渲染。",
   "config.asyncparticles.rendering.shrinkGpuParticleBuffers": "GPU 粒子缓冲区缩容",

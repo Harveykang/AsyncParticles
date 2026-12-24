@@ -1,8 +1,8 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.vulkan;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticlePipeline;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.LayerBatch;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ShaderCompiler;
+import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ShaderCompiler;
 import net.minecraft.client.Camera;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.system.MemoryStack;
@@ -12,7 +12,6 @@ import org.lwjgl.vulkan.VkSpecializationInfo;
 import org.lwjgl.vulkan.VkSpecializationMapEntry;
 
 import java.nio.ByteBuffer;
-import java.util.List;
 
 public interface IVkParticlePipeline<C> extends IParticlePipeline<C> {
 	int VK_SPEC_ID_PORTAL_CLIPPING = 0;
@@ -22,22 +21,15 @@ public interface IVkParticlePipeline<C> extends IParticlePipeline<C> {
 	int VK_BASE_PUSH_CONSTANT_BYTES = VK_GROUP_OFFSET + Integer.BYTES;
 	int VK_CLIP_PLANE_BYTES = 4 * Float.BYTES;
 
-	/**
-	 * Creates renderer-local CPU state, or null when the strategy needs none.
-	 */
-	C createVkState();
-
 	default byte[] getSpirv() {
-		return ShaderCompiler.readSpirv("/assets/asyncparticles/particle_gpu_acceleration/vk_particle_compute.spv");
+		return ShaderCompiler.compileSpirv("/assets/asyncparticles/particle_gpu_acceleration/vk_particle_compute.comp");
 	}
 
 	default void configureVkShaderStage(VkPipelineShaderStageCreateInfo stage, MemoryStack stack) {
-	}
-
-	static void configureVkShaderStage(VkPipelineShaderStageCreateInfo stage, MemoryStack stack, boolean portalClipping) {
-		if (!portalClipping) {
+		if (!ImmPtlEarlyCompat.AVAILABLE) {
 			return;
 		}
+
 		VkSpecializationMapEntry.Buffer entry = VkSpecializationMapEntry.calloc(1, stack)
 			.constantID(VK_SPEC_ID_PORTAL_CLIPPING).size(Integer.BYTES);
 		stage.pSpecializationInfo(VkSpecializationInfo.calloc(stack).pMapEntries(entry)
@@ -45,24 +37,16 @@ public interface IVkParticlePipeline<C> extends IParticlePipeline<C> {
 	}
 
 	default int getVkPushConstantSize() {
-		return VK_BASE_PUSH_CONSTANT_BYTES;
+		return VK_BASE_PUSH_CONSTANT_BYTES + (ImmPtlEarlyCompat.AVAILABLE ? VK_CLIP_PLANE_BYTES : 0);
 	}
 
-	static void putVkBatch(ByteBuffer constants, Vec3 origin, Vec3 camera, int groupOffset, float yBias) {
+	static void putVkBatch(ByteBuffer constants, Vec3 origin, Vec3 camera, int groupOffset) {
 		constants.putFloat(VK_CAMERA_POS_OFFSET, (float) (origin.x - camera.x));
-		constants.putFloat(VK_CAMERA_POS_OFFSET + Float.BYTES, (float) (origin.y - camera.y) + yBias);
+		constants.putFloat(VK_CAMERA_POS_OFFSET + Float.BYTES, (float) (origin.y - camera.y));
 		constants.putFloat(VK_CAMERA_POS_OFFSET + 2 * Float.BYTES, (float) (origin.z - camera.z));
 		constants.putInt(VK_GROUP_OFFSET, groupOffset);
 	}
 
-	VkLayoutResult buildVkLayout(List<LayerBatch> batches, int particleLimit);
-
-	void dispatchVkBatches(C context,
-						   long pipelineLayout,
-						   ByteBuffer constants,
-						   List<LayerBatch> batches,
-						   Vec3 snapshotCamPos,
-						   Camera camera,
-						   float partialTicks,
-						   int groupCount);
+	default void prepareVkShader(C context, ByteBuffer constants, Camera camera) {
+	}
 }

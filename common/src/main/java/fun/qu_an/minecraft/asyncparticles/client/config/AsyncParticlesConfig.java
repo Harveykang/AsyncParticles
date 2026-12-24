@@ -360,7 +360,8 @@ public class AsyncParticlesConfig {
 				syncParticleClasses.add("com.goby56.wakes.particle.custom.SplashPlaneParticle");
 				syncParticleClasses.add("com.leclowndu93150.wakes.particle.custom.SplashPlaneParticle");
 				syncParticleClasses.add("com.endertech.minecraft.mods.adchimneys.particles.ModernSmokeParticle$Instance");
-			syncParticleClasses.add("net.magister.liberanimalium.render.gpu.GpuParticles$Anchor");
+				syncParticleClasses.add("net.magister.liberanimalium.render.gpu.GpuParticles$Anchor");
+				syncParticleClasses.add("com.mna.particles.trail.FXTrail");
 			}
 
 			private void flat() {

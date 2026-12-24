@@ -23,7 +23,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.ParticleRenderType;
-import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -91,10 +90,10 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 //					continue;
 //				}
 			Queue<Particle> queue = this.particles.get(particleRenderType);
-			Queue<TextureSheetParticle> gpuQueue = GpuParticleBehavior.getInstance().getGpuParticles().get(particleRenderType);
-			boolean hasGpu = particleLayout != null && gpuQueue != null && !gpuQueue.isEmpty();
 			boolean hasCpu = queue != null && !queue.isEmpty();
-			if (!hasCpu && !hasGpu) {
+			ParticleLayout.Slice gpuSlice = particleLayout == null ? null
+				: particleLayout.slices().get(particleRenderer.getBatchStrategy().renderKey(particleRenderType));
+			if (!hasCpu && gpuSlice == null) {
 				continue;
 			}
 			profiler.push("render_particles");
@@ -117,8 +116,8 @@ public abstract class MixinParticleEngine_Render implements ParticleEngineAddon 
 			// We must ensure only call begin once in this method,
 			// otherwise it will mess up some mod's mixins.
 			BufferBuilder bufferBuilder = particleRenderType.begin(toBegin, this.textureManager);
-			if (hasGpu) {
-				particleRenderer.render(particleRenderType);
+			if (gpuSlice != null) {
+				particleRenderer.render(gpuSlice);
 			}
 			if (bufferBuilder != null && hasCpu && !syncParticles.isEmpty()) {
 				float f2 = f + 1f;

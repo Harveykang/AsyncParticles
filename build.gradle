@@ -141,6 +141,10 @@ subprojects {
             }
             filter { includeGroup 'dev.lambdaurora.lambdynamiclights' }
         }
+        maven {
+            name = 'NeoForged'
+            url = 'https://maven.neoforged.net/releases'
+        }
     }
 
     dependencies {

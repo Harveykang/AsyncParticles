@@ -4,11 +4,12 @@ import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.MixinConfigHelper;
 
 public class ParticleStormEarlyCompat {
-	public static final String MIN_VERSION = "1.4.3.1";
-	public static final String MAX_TESTED_VERSION = ModListHelper.IS_FORGE && !ModListHelper.FABRIC_PARTICLE_STORM_LOADED
-		? "1.7.2" : "1.4.4";
-	public static final boolean SUPPORTED = ModListHelper.PARTICLE_STORM_LATER_THAN_1_4_3_1;
+	public static final String MIN_VERSION = "1.5.4";
+	public static final String MAX_TESTED_VERSION = "1.7.2";
+	public static final boolean SUPPORTED = ModListHelper.FORGE_PARTICLE_STORM_LOADED
+		&& ModListHelper.versionCheck("particlestorm", MIN_VERSION, null);
 	public static final boolean AVAILABLE = SUPPORTED && MixinConfigHelper.isParticleStormMixinEnabled();
+	static final boolean APPLY_EMITTER_SCALE = SUPPORTED && ModListHelper.versionCheck("particlestorm", "1.6.0", null);
 
 	public static boolean shouldSync(Object particle) {
 		return ParticleType.TYPE != null && ParticleType.TYPE.isInstance(particle);

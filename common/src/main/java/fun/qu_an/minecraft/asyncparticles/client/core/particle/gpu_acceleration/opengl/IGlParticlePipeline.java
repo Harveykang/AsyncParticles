@@ -1,34 +1,7 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl;
 
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ParticleLayout;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticlePipeline;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.LayerBatch;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ParticleVertexFormats;
-import net.minecraft.client.Camera;
-import net.minecraft.world.phys.Vec3;
-
-import java.util.List;
 
 public interface IGlParticlePipeline<C> extends IParticlePipeline<C> {
-	/**
-	 * Creates renderer-local CPU state, or null when the strategy needs none.
-	 */
-	C createGlState();
-
-	ParticleLayout buildGlLayout(C context, List<LayerBatch> batches, int particleLimit);
-
-	void prepareGlCompute(C context,
-						  Camera camera,
-						  float partialTicks,
-						  Vec3 snapshotCamPos,
-						  int particleCount,
-						  int transformFeedback,
-						  int targetBuffer);
-
-	void drawGlCompute(C context,
-					   Camera camera,
-					   float partialTicks,
-					   Vec3 snapshotCamPos,
-					   List<LayerBatch> batches,
-					   int particleLimit);
+	ParticleTransformFeedbackShader getGlShader(C context);
 }

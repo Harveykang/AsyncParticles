@@ -798,10 +798,11 @@ class ClothConfigMenus {
 				Component.literal("Trigger"),
 				DevRuntimeDebug::debugAllDiagnostics));
 		}
-		category.addEntry(new ButtonListEntry(Component.literal("Reset Diagnostics"), Component.literal("Reset"), () -> {
+		category.addEntry(new ButtonListEntry(Component.literal("Reset Diagnostics"), Component.literal("Reset"), () ->
+			ThreadUtil.enqueueClientTask(() -> {
 				AsyncTickBehavior.getInstance().reload();
 				Diagnostic.reset();
-			}))
+			})))
 			.addEntry(entryBuilder
 				.startBooleanToggle(Component.literal("Debug Sync Particle Classes"), DevRuntimeDebug.syncAllParticles)
 				.setTooltip(Component.literal("Never change it unless requested by the developer."))

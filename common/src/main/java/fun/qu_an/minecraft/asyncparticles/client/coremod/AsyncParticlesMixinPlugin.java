@@ -118,13 +118,12 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 				case "cloth_config" -> CLOTH_CONFIG_LOADED;
 				case "vs2" -> VS_LOADED;
 				case "vs2_create" -> VS_LOADED && FORGE_CREATE_LOADED;
-				case "dsurround" -> DSURROUND_LOADED && classExists(targetClassName);
+				case "dsurround" -> DSURROUND_LOADED;
 				case "immediatelyfast" -> IMMEDIATELY_FAST_LOADED;
 				case "figura" -> FIGURA_LOADED;
 				case "veil" -> VEIL_LOADED && versionCheck("veil", "1.999999", null);
 				case "particle_interactions" -> PARTICLE_INTERACTIONS_LOADED;
-				case "immersive_portals" -> ImmPtlEarlyCompat.AVAILABLE
-					&& (!"MixinParticleTeleportation".equals(split[2]) || classExists(targetClassName));
+				case "immersive_portals" -> ImmPtlEarlyCompat.AVAILABLE;
 				case "cosycritters" -> COSYCRITTERS_LOADED;
 				case "goop" -> GOOP_LOADED;
 				case "vulkanmod" -> VULKAN_MOD_0_6;
@@ -133,7 +132,6 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 			case "fabric" -> switch (split[1]) {
 				case "core" -> !IS_FORGE;
 				case "compat" -> switch (split[2]) {
-					case "particlestorm" -> FABRIC_PARTICLE_STORM_LOADED && ParticleStormEarlyCompat.AVAILABLE;
 					case "effective" -> FABRIC_EFFECTIVE_LOADED;
 					case "iris" -> FABRIC_IRIS_LOADED;
 					case "iris_else" -> !FABRIC_IRIS_LOADED;

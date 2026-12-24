@@ -1,7 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals;
 
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleEngineAddon;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ParticleThreadLocal;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
 import net.minecraft.client.Minecraft;
@@ -15,13 +14,18 @@ public final class ImmPtlCompat {
 
 	public static void clearParticles(ClientLevel level) {
 		ThreadUtil.runOnClient(() -> {
-			AsyncTickBehavior.getInstance().awaitParticleTasks();
 			ParticleEngine engine = Minecraft.getInstance().particleEngine;
 			((ParticleEngineAddon) engine).asyncparticles$removeParticleIf(p -> ((IEParticle) p).portal_getWorld() == level);
 		});
 	}
 
+	public static int getLevelId(ClientLevel level) {
+		return level == null ? 0 : ((RemoteView) level).asyncparticles$getLevelId();
+	}
+
 	public interface RemoteView {
+		int asyncparticles$getLevelId();
+
 		void asyncparticles$setRemoteCameraPos(Vec3 pos);
 
 		Vec3 asyncparticles$getParticleCameraPos(Vec3 original);

@@ -2,10 +2,10 @@
 layout(local_size_x = 64) in;
 
 // === SSBO bindings ===
-// Binding 0: 17 words per particle, plus a 3-word bounding-box center for portals.
+// Binding 0: source buffer (RAW_PARTICLE)
 layout(std430, binding = 0) readonly buffer SourceBuf { int src_data[]; };
 
-// Binding 1: target buffer (DefaultVertexFormat.PARTICLE, 28 bytes per vertex = 7 ints)
+// Binding 1: target buffer
 layout(std430, binding = 1) writeonly buffer TargetBuf { int dst_data[]; };
 
 // Binding 2: one record per workgroup: srcBase, dstBase, count
@@ -13,26 +13,27 @@ layout(std430, binding = 2) readonly buffer GroupTableBuf { int group_data[]; };
 
 layout(constant_id = 0) const bool PORTAL_CLIPPING = false;
 
-// Push constants: 44 bytes normally, 60 bytes with the portal plane.
+// === Push constants ===
 layout(push_constant) uniform PushConstants {
     float uPartialTick;
     float uCameraLeft_x, uCameraLeft_y, uCameraLeft_z;
     float uCameraUp_x, uCameraUp_y, uCameraUp_z;
     float uPartialCameraPos_x, uPartialCameraPos_y, uPartialCameraPos_z;
-    // Group offset followed by four float bits for the optional portal plane.
     uint batch[PORTAL_CLIPPING ? 5 : 1];
 } pc;
 
-const uint SRC_STRIDE = PORTAL_CLIPPING ? 20u : 17u;
+// === Source layout: RAW_PARTICLE ===
 #define SRC_OFF_OPOS 0u
-#define SRC_OFF_POS  3u
+#define SRC_OFF_POS 3u
 #define SRC_OFF_SIZES 6u
-#define SRC_OFF_OUV0 8u
-#define SRC_OFF_UV0 10u
+#define SRC_OFF_UV_MIN 8u
+#define SRC_OFF_UV_MAX 10u
 #define SRC_OFF_OCOLOR 12u
 #define SRC_OFF_COLOR 13u
-#define SRC_OFF_LIGHT 14u
-#define SRC_OFF_ROLLS 15u
+#define SRC_OFF_ROLLS 14u
+#define SRC_OFF_LIGHT 16u
+#define SRC_OFF_CENTER 17u
+#define SRC_STRIDE (SRC_OFF_CENTER + (PORTAL_CLIPPING ? 3u : 0u))
 
 // === Target layout: DefaultVertexFormat.PARTICLE (28 bytes = 7 ints per vertex) ===
 // pos vec3f @0, uv0 vec2f @12, color ubyte4 packed @20, light 2xshort packed @24
@@ -75,7 +76,7 @@ void writeVertex(uint dstBase, vec3 pos, vec2 uv, vec4 col, int packedLight) {
 }
 
 void main() {
-    uint groupBase = (gl_WorkGroupID.x + pc.batch[0]) * GROUP_RECORD_STRIDE;
+    uint groupBase = (pc.batch[0] + gl_WorkGroupID.x) * GROUP_RECORD_STRIDE;
     uint count = uint(group_data[groupBase + GROUP_OFF_COUNT]);
     uint localIdx = gl_LocalInvocationID.x;
     if (localIdx >= count) {
@@ -93,10 +94,10 @@ void main() {
                       uintBitsToFloat(src_data[srcBase + SRC_OFF_POS + 2]));
     vec2 sizes = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_SIZES + 0]),
                       uintBitsToFloat(src_data[srcBase + SRC_OFF_SIZES + 1]));
-    vec2 uvMin = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_OUV0 + 0]),
-                      uintBitsToFloat(src_data[srcBase + SRC_OFF_OUV0 + 1]));
-    vec2 uvMax = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_UV0 + 0]),
-                      uintBitsToFloat(src_data[srcBase + SRC_OFF_UV0 + 1]));
+    vec2 uvMin = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_UV_MIN + 0]),
+                      uintBitsToFloat(src_data[srcBase + SRC_OFF_UV_MIN + 1]));
+    vec2 uvMax = vec2(uintBitsToFloat(src_data[srcBase + SRC_OFF_UV_MAX + 0]),
+                      uintBitsToFloat(src_data[srcBase + SRC_OFF_UV_MAX + 1]));
     vec4 oCol  = unpackColor(src_data[srcBase + SRC_OFF_OCOLOR]);
     vec4 col   = unpackColor(src_data[srcBase + SRC_OFF_COLOR]);
     int packedLight = src_data[srcBase + SRC_OFF_LIGHT];
@@ -104,20 +105,20 @@ void main() {
                       uintBitsToFloat(src_data[srcBase + SRC_OFF_ROLLS + 1]));
 
     // --- identical math to gl_particle_transformfeedback.vert ---
-    vec3 p = mix(oPos, pos, pc.uPartialTick) + vec3(pc.uPartialCameraPos_x, pc.uPartialCameraPos_y, pc.uPartialCameraPos_z);
+    vec3 p = mix(oPos, pos, pc.uPartialTick);
     float nroll = -mix(rolls.x, rolls.y, pc.uPartialTick);
     float size = mix(sizes.x, sizes.y, pc.uPartialTick);
-    // ImmPtl specific
     if (PORTAL_CLIPPING) {
-        vec3 center = vec3(intBitsToFloat(src_data[srcBase + 17u]),
-                           intBitsToFloat(src_data[srcBase + 18u]),
-                           intBitsToFloat(src_data[srcBase + 19u]));
+        vec3 center = vec3(intBitsToFloat(src_data[srcBase + SRC_OFF_CENTER + 0]),
+                           intBitsToFloat(src_data[srcBase + SRC_OFF_CENTER + 1]),
+                           intBitsToFloat(src_data[srcBase + SRC_OFF_CENTER + 2]));
         vec4 plane = uintBitsToFloat(uvec4(pc.batch[1], pc.batch[2], pc.batch[3], pc.batch[4]));
-        center += (oPos - pos) * (1.0 - pc.uPartialTick);
+        center += p - pos;
         if (dot(plane.xyz, center) + plane.w <= 0.0) {
             size = 0.0;
         }
     }
+    p += vec3(pc.uPartialCameraPos_x, pc.uPartialCameraPos_y, pc.uPartialCameraPos_z);
     vec4 color = mix(oCol, col, pc.uPartialTick);
 
     float ss = sin(nroll) * size;
@@ -132,8 +133,8 @@ void main() {
     uint outIdx = dstParticleBase + localIdx;
     uint dstBase = outIdx * 4u * DST_VERTEX_STRIDE;
 
-    writeVertex(dstBase +  0u, p - c, uvMax,                  color, packedLight);
-    writeVertex(dstBase +  7u, p - d, vec2(uvMax.x, uvMin.y), color, packedLight);
-    writeVertex(dstBase + 14u, p + c, uvMin,                  color, packedLight);
-    writeVertex(dstBase + 21u, p + d, vec2(uvMin.x, uvMax.y), color, packedLight);
+    writeVertex(dstBase, p - c, uvMax,                  color, packedLight);
+    writeVertex(dstBase + DST_VERTEX_STRIDE, p - d, vec2(uvMax.x, uvMin.y), color, packedLight);
+    writeVertex(dstBase + 2u * DST_VERTEX_STRIDE, p + c, uvMin,                  color, packedLight);
+    writeVertex(dstBase + 3u * DST_VERTEX_STRIDE, p + d, vec2(uvMin.x, uvMax.y), color, packedLight);
 }

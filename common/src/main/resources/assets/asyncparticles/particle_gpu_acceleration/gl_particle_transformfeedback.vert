@@ -3,12 +3,12 @@
 //.add("oPosition", VertexFormatElement.POSITION)
 //		.add("Position", VertexFormatElement.POSITION)
 //		.add("Sizes", VertexFormatElement.UV0)
-//		.add("oUV0", VertexFormatElement.UV0)
-//		.add("UV0", VertexFormatElement.UV0)
+//		.add("UVMin", VertexFormatElement.UV0)
+//		.add("UVMax", VertexFormatElement.UV0)
 //		.add("oColor", VertexFormatElement.COLOR)
 //		.add("Color", VertexFormatElement.COLOR)
-//		.add("Light", VertexFormatElement.UV2)
 //		.add("Rolls", VertexFormatElement.UV0)
+//		.add("Light", VertexFormatElement.UV2)
 in vec3 oPosition;
 in vec3 Position;
 in vec2 Sizes;
@@ -16,10 +16,10 @@ in vec2 UVMin;
 in vec2 UVMax;
 in vec4 oColor;
 in vec4 Color;
-in ivec2 Light;
 in vec2 Rolls;
+in ivec2 Light;
 #ifdef IMM_PTL_CLIPPING
-in vec3 BoundingBoxCenter;
+in vec3 ImmPtl_BBCenter;
 uniform vec4 ImmPtl_PortalPlane;
 #endif
 
@@ -28,13 +28,13 @@ uniform vec4 ImmPtl_PortalPlane;
 //float PartialTick;
 //vec3 CameraLeft;
 //vec3 CameraUp;
-//vec3 PartialCameraPos;
+//vec3 CameraOffset;
 //};
 //#else
 uniform float PartialTick;
 uniform vec3 CameraLeft;
 uniform vec3 CameraUp;
-uniform vec3 PartialCameraPos;
+uniform vec3 CameraOffset;
 //#endif
 
 out vec3 Position_0;
@@ -63,15 +63,16 @@ void main() {
     // SFPEW requires a position even with rasterizer discard enabled.
     gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
 #endif
-    vec3 pos = mix(oPosition, Position, PartialTick) + PartialCameraPos;
+    vec3 pos = mix(oPosition, Position, PartialTick);
     float nroll = -mix(Rolls.x, Rolls.y, PartialTick);
     float size = mix(Sizes.x, Sizes.y, PartialTick);
 #ifdef IMM_PTL_CLIPPING
-    vec3 center = BoundingBoxCenter + (oPosition - Position) * (1.0 - PartialTick);
+    vec3 center = ImmPtl_BBCenter + (pos - Position);
     if (dot(ImmPtl_PortalPlane.xyz, center) + ImmPtl_PortalPlane.w <= 0.0) {
         size = 0.0;
     }
 #endif
+    pos += CameraOffset;
     vec4 color = mix(oColor, Color, PartialTick);
 
     // code from flerovium but on gpu

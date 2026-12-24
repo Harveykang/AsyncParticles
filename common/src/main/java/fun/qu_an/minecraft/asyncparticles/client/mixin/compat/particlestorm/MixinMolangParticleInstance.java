@@ -1,12 +1,13 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.particlestorm;
 
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormParticle;
+import fun.qu_an.minecraft.asyncparticles.client.compat.sodium.SodiumSpriteTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.TextureSheetParticle;
 import org.mesdag.particlestorm.particle.MolangParticleInstance;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(value = MolangParticleInstance.class, remap = false)
 public abstract class MixinMolangParticleInstance extends TextureSheetParticle implements ParticleStormParticle {
@@ -15,20 +16,16 @@ public abstract class MixinMolangParticleInstance extends TextureSheetParticle i
 	@Shadow protected float yRot;
 	@Shadow protected float xRotO;
 	@Shadow protected float yRotO;
-	@Unique private int asyncparticles$gpuGeneration;
 
 	protected MixinMolangParticleInstance(ClientLevel level, double x, double y, double z) {
 		super(level, x, y, z);
 	}
 
 	@Override
-	public int asyncparticles$getGpuGeneration() {
-		return asyncparticles$gpuGeneration;
-	}
-
-	@Override
-	public void asyncparticles$setGpuGeneration(int generation) {
-		asyncparticles$gpuGeneration = generation;
+	public void asyncparticles$postTick(long address, boolean appending) {
+		if (ModListHelper.SODIUM_LOADED) {
+			SodiumSpriteTracker.markSpriteActive(sprite);
+		}
 	}
 
 	@Override

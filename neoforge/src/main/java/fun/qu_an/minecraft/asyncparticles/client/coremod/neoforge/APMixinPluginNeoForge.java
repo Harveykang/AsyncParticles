@@ -49,14 +49,7 @@ public class APMixinPluginNeoForge implements IMixinConfigPlugin {
 				default -> throw new IllegalArgumentException("Unknown neoforge conditional mixin: " + mixinClassName);
 			};
 			case "compat" -> "neoforge".equals(split[1]) && switch (split[2]) {
-				case "particlestorm" -> FORGE_PARTICLE_STORM_LOADED && ParticleStormEarlyCompat.AVAILABLE
-					&& switch (split[3]) {
-						case "MixinMolangParticleEngine" -> !FORGE_PARTICLE_STORM_LATER_THAN_1_5_4;
-						case "MixinMolangParticleManager" -> FORGE_PARTICLE_STORM_LATER_THAN_1_5_4;
-						case "v1_4_x" -> !FORGE_PARTICLE_STORM_LATER_THAN_1_5_0;
-						case "v1_5_0" -> FORGE_PARTICLE_STORM_LATER_THAN_1_5_0 && !FORGE_PARTICLE_STORM_LATER_THAN_1_5_4;
-						default -> true;
-					};
+				case "particlestorm" -> ParticleStormEarlyCompat.AVAILABLE;
 				case "polytone_create" -> FORGE_CREATE_LOADED && PolytoneEarlyCompat.AVAILABLE;
 				case "create" -> FORGE_CREATE_LOADED;
 				case "sable_create" -> SABLE_LOADED && FORGE_CREATE_LOADED;

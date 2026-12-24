@@ -41,7 +41,7 @@
   "config.asyncparticles.rendering.cullWeathers": "Culling del clima",
   "config.asyncparticles.rendering.cullWeathers.tooltip": "Oculta los efectos del clima que están fuera del campo de visión de la cámara.",
   "config.asyncparticles.rendering.gpuAcceleration": "Aceleración de partículas por GPU",
-  "config.asyncparticles.rendering.gpuAcceleration.tooltip": "Solo tiene efecto cuando está activado 'Tick de partículas asíncrono'.\nUsa la aceleración de GPU para renderizar partículas,\nlo que mejora la tasa de fotogramas y reduce la carga de la CPU.",
+  "config.asyncparticles.rendering.gpuAcceleration.tooltip": "Usa la aceleración de GPU para renderizar partículas,\nlo que mejora la tasa de fotogramas y reduce la carga de la CPU. [Traducción por IA]",
   "config.asyncparticles.rendering.appendNewParticlesToRenderer": "Agregar partículas nuevas al renderizador de GPU",
   "config.asyncparticles.rendering.appendNewParticlesToRenderer.tooltip": "Desactivar esta opción mejora el rendimiento del tick,\npero las partículas recién creadas no se renderizarán durante\nsu primer tick.",
   "config.asyncparticles.rendering.shrinkGpuParticleBuffers": "Reducir automáticamente los búferes de partículas de GPU [Traducción por IA]",

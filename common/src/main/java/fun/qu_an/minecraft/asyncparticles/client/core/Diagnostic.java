@@ -1,15 +1,11 @@
 package fun.qu_an.minecraft.asyncparticles.client.core;
 
 import fun.qu_an.minecraft.asyncparticles.client.AsyncParticlesClient;
-import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormDiagnostic;
-import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.AsyncParticlesConfig;
 import fun.qu_an.minecraft.asyncparticles.client.config.MixinConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.config.ParticleAsyncMode;
-import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticleRenderer;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.MappingFailure;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleTransformFeedbackShader;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.AsyncTickBehavior;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.tick.LevelBundle;
 import fun.qu_an.minecraft.asyncparticles.client.util.ExceptionTracker;
@@ -42,7 +38,8 @@ public class Diagnostic {
 	private static boolean temporaryMark_disableAsyncParticleTick = false;
 	private static final ExceptionTracker.ExceptionQueue GPU_MAPPING_FAILURES = new ExceptionTracker.ExceptionQueue();
 	private static boolean temporaryMark_DisableGpuParticles;
-	private static String reasonOfDisableGpuParticles;
+	private static String gpuMappingFailureReason = "";
+	private static String shaderFailureReason;
 	private static boolean warnedGetGpuLightFailure;
 
 	public static boolean isTemporaryDisableGpuParticles() {
@@ -52,9 +49,7 @@ public class Diagnostic {
 	public static void onGpuMappingFailure(MappingFailure failure, IParticleRenderer renderer) {
 		boolean repeated = GPU_MAPPING_FAILURES.push(30_000, 6);
 		if (repeated) {
-			temporaryMark_DisableGpuParticles = true;
-			reasonOfDisableGpuParticles = "GPU mapping failure: " + failure.getClass().getSimpleName() + ": " + failure.getMessage();
-			AsyncTickBehavior.getInstance().reloadLater();
+			onRepeatedGpuMappingFailure(failure);
 		}
 		if (failure.canReleaseGlResources) {
 			try {
@@ -68,13 +63,19 @@ public class Diagnostic {
 			: "GPU buffer mapping failed. Rebuilding the renderer on next use", failure);
 	}
 
-	public static String getReasonsForDisablingGpuParticles() {
-		return reasonOfDisableGpuParticles == null ? "" : reasonOfDisableGpuParticles;
+	public static void onRepeatedGpuMappingFailure(Exception failure) {
+		gpuMappingFailureReason = "GPU mapping failure: " + failure.getClass().getSimpleName() + ": " + failure.getMessage();
+		temporaryMark_DisableGpuParticles = true;
+		AsyncTickBehavior.getInstance().reloadLater();
 	}
 
-	public static void onLinkFailure(Throwable e) {
+	public static String getReasonsForDisablingGpuParticles() {
+		return shaderFailureReason != null ? shaderFailureReason : gpuMappingFailureReason;
+	}
+
+	public static void onShaderLinkFailure(Throwable e) {
+		shaderFailureReason = "Shader failure: " + e;
 		temporaryMark_DisableGpuParticles = true;
-		reasonOfDisableGpuParticles = "Shader failure: " + e.getClass().getSimpleName() + ": " + e.getMessage();
 	}
 
 	private static void sendChat(Supplier<MutableComponent> component) {
@@ -296,13 +297,8 @@ public class Diagnostic {
 
 	public static void reset() {
 		GPU_MAPPING_FAILURES.clear();
-		temporaryMark_DisableGpuParticles = Backends.isGl() && Backends.glTf.isSupported() && ParticleTransformFeedbackShader.isInvalid();
-		if (!temporaryMark_DisableGpuParticles) {
-			reasonOfDisableGpuParticles = null;
-		}
-		if (ParticleStormEarlyCompat.AVAILABLE) {
-			ParticleStormDiagnostic.resetDiagnosticFlag();
-		}
+		gpuMappingFailureReason = "";
+		temporaryMark_DisableGpuParticles = shaderFailureReason != null;
 		warnedWorkerLegacyRandom = false;
 		illegalEntityStorageAccess = false;
 		warnedBlockEntityStorageAccess = false;

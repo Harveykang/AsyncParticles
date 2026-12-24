@@ -1,7 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.config;
 
-import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormDiagnostic;
-import fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm.ParticleStormEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backend;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
@@ -84,10 +82,7 @@ public class DevRuntimeDebug {
 			AsyncParticlesConfig.tick$particleAsyncMode = mode;
 			AsyncParticlesConfig.tick$gpuOnlyAsyncParticleTick = gpuOnly;
 		}
-		Diagnostic.onLinkFailure(error);
-		if (ParticleStormEarlyCompat.AVAILABLE) {
-			ParticleStormDiagnostic.onLinkFailure(error);
-		}
+		Diagnostic.onRepeatedGpuMappingFailure(error);
 	}
 
 	public enum TransformFeedbackGlCommand {

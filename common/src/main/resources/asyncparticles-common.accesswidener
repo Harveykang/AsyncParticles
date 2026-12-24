@@ -21,8 +21,6 @@ accessible field net/minecraft/client/particle/Particle oRoll F
 accessible field net/minecraft/client/particle/Particle roll F
 accessible field net/minecraft/client/particle/Particle level Lnet/minecraft/client/multiplayer/ClientLevel;
 accessible field net/minecraft/client/renderer/texture/SpriteContents animatedTexture Lnet/minecraft/client/renderer/texture/SpriteContents$AnimatedTexture;
-accessible field com/mojang/blaze3d/vertex/VertexFormatElement$Usage setupState Lcom/mojang/blaze3d/vertex/VertexFormatElement$Usage$SetupState;
-accessible method com/mojang/blaze3d/vertex/VertexFormatElement$Usage$SetupState setupBufferState (IIIJI)V
 accessible field net/minecraft/world/phys/HitResult location Lnet/minecraft/world/phys/Vec3;
 transitive-mutable field net/minecraft/world/phys/HitResult location Lnet/minecraft/world/phys/Vec3;
 accessible field net/minecraft/client/particle/Particle stoppedByCollision Z

@@ -14,10 +14,21 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 @Mixin(ClientLevel.class)
 public class MixinClientLevel implements ImmPtlCompat.RemoteView {
 	@Unique
+	private static final AtomicInteger asyncparticles$NEXT_LEVEL_ID = new AtomicInteger();
+	@Unique
+	private final int asyncparticles$levelId = asyncparticles$NEXT_LEVEL_ID.incrementAndGet();
+	@Unique
 	private volatile Vec3 asyncparticles$remoteCameraPos;
+
+	@Override
+	public int asyncparticles$getLevelId() {
+		return asyncparticles$levelId;
+	}
 
 	@Override
 	public void asyncparticles$setRemoteCameraPos(Vec3 pos) {

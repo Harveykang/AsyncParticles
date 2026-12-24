@@ -90,39 +90,12 @@ dependencies {
     /* Vulkan Mod */
     modCompileOnly "maven.modrinth:vulkanmod:0.6.7+1.21.1"
     modCompileOnly "org.lwjgl:lwjgl-vulkan:3.3.3"
+    compileOnly "org.lwjgl:lwjgl-shaderc:3.3.3"
 
     /* Opal Light */
     modCompileOnly('org.mesdag:OpalLight-neoforge-1.21.1:1.2.3.3') { transitive = false }
 
     /* Particle Storm */
-    modCompileOnly('org.mesdag:ParticleStorm-fabric-1.21.1:1.4.4') { transitive = false }
-}
-
-def spirvDir = layout.buildDirectory.dir('generated/spirv')
-def spirvShaders = [
-        Particles: 'particle_gpu_acceleration/vk_particle_compute',
-        ParticleStorm: 'compat/particlestorm/vk_quad'
-]
-
-def spirvTasks = spirvShaders.collect { name, shader ->
-    tasks.register("compile${name}Spirv", Exec) {
-        def src = file("src/main/resources/assets/asyncparticles/${shader}.comp")
-        def dest = spirvDir.get().file("${shader}.spv").asFile
-        inputs.file src
-        outputs.file dest
-        commandLine rootProject.glsl_validator, '-V', '-S', 'comp', '--target-env', 'vulkan1.0',
-                src, '-o', dest
-    }
-}
-
-tasks.register('compileSpirv') {
-    dependsOn spirvTasks
-}
-
-processResources {
-    dependsOn compileSpirv
-    from(spirvDir) {
-        include spirvShaders.values().collect { it + '.spv' }
-        into 'assets/asyncparticles'
-    }
+    compileOnly('org.mesdag:ParticleStorm-neoforge-1.21.1:1.6.1') { transitive = false }
+    compileOnly('net.neoforged:mergetool:2.0.0:api') { transitive = false }
 }

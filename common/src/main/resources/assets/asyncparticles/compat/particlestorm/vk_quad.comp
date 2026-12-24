@@ -1,12 +1,19 @@
 #version 450
 layout(local_size_x = 64) in;
 
+// === SSBO bindings ===
+// Binding 0: source buffer (RAW_PARTICLE)
 layout(std430, binding = 0) readonly buffer SourceBuf { int src_data[]; };
+
+// Binding 1: target buffer
 layout(std430, binding = 1) writeonly buffer TargetBuf { int dst_data[]; };
+
+// Binding 2: one record per workgroup: srcBase, dstBase, count
 layout(std430, binding = 2) readonly buffer GroupTableBuf { int group_data[]; };
 
 layout(constant_id = 0) const bool PORTAL_CLIPPING = false;
 
+// === Push constants ===
 layout(push_constant) uniform PushConstants {
     float uPartialTick;
     float uCameraLeft_x, uCameraLeft_y, uCameraLeft_z;
@@ -17,7 +24,49 @@ layout(push_constant) uniform PushConstants {
     float rotationAndPlane[PORTAL_CLIPPING ? 8 : 4];
 } pc;
 
-const uint SRC_STRIDE = PORTAL_CLIPPING ? 28u : 25u;
+#define SRC_OFF_LIGHT 16u
+#define SRC_OFF_ROTATION 17u
+#define SRC_OFF_CENTER (SRC_OFF_ROTATION + 9u)
+#define SRC_STRIDE (SRC_OFF_CENTER + (PORTAL_CLIPPING ? 3u : 0u))
+
+// === Target layout: DefaultVertexFormat.PARTICLE (28 bytes = 7 ints per vertex) ===
+// pos vec3f @0, uv0 vec2f @12, color ubyte4 packed @20, light 2xshort packed @24
+#define DST_VERTEX_STRIDE 7u
+#define DST_OFF_POS 0u
+#define DST_OFF_UV0 3u
+#define DST_OFF_COLOR 5u
+#define DST_OFF_UV2 6u
+
+#define GROUP_RECORD_STRIDE 3u
+#define GROUP_OFF_SRC_BASE 0u
+#define GROUP_OFF_DST_BASE 1u
+#define GROUP_OFF_COUNT 2u
+
+#define FACING_ROLL_ONLY 0
+#define FACING_ROTATE_XYZ 1
+#define FACING_ROTATE_Y 2
+#define FACING_LOOKAT_XYZ 3
+#define FACING_LOOKAT_Y 4
+#define FACING_LOOKAT_DIRECTION 5
+#define FACING_FIXED 6 // Uses the supplied quaternion.
+
+void writeVertex(uint dstBase, vec3 pos, vec2 uv, int color, int packedLight) {
+    dst_data[dstBase + DST_OFF_POS + 0] = floatBitsToInt(pos.x);
+    dst_data[dstBase + DST_OFF_POS + 1] = floatBitsToInt(pos.y);
+    dst_data[dstBase + DST_OFF_POS + 2] = floatBitsToInt(pos.z);
+    dst_data[dstBase + DST_OFF_UV0 + 0] = floatBitsToInt(uv.x);
+    dst_data[dstBase + DST_OFF_UV0 + 1] = floatBitsToInt(uv.y);
+    dst_data[dstBase + DST_OFF_COLOR] = color;
+    dst_data[dstBase + DST_OFF_UV2] = packedLight;
+}
+
+vec3 readVec3(uint base) {
+    return vec3(intBitsToFloat(src_data[base]), intBitsToFloat(src_data[base + 1u]), intBitsToFloat(src_data[base + 2u]));
+}
+
+vec4 readVec4(uint base) {
+    return vec4(readVec3(base), intBitsToFloat(src_data[base + 3u]));
+}
 
 vec4 multiply(vec4 a, vec4 b) {
     return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
@@ -51,96 +100,92 @@ vec4 lookAt(vec3 direction) {
     return vec4(m[0][2] + m[2][0], m[1][2] + m[2][1], 0.25 * s * s, m[0][1] - m[1][0]) / s;
 }
 
-vec3 readVec3(uint offset) {
-    return vec3(intBitsToFloat(src_data[offset]), intBitsToFloat(src_data[offset + 1u]), intBitsToFloat(src_data[offset + 2u]));
-}
-
-void writeVertex(uint offset, vec3 position, vec2 uv, int color, int light) {
-    dst_data[offset] = floatBitsToInt(position.x);
-    dst_data[offset + 1u] = floatBitsToInt(position.y);
-    dst_data[offset + 2u] = floatBitsToInt(position.z);
-    dst_data[offset + 3u] = floatBitsToInt(uv.x);
-    dst_data[offset + 4u] = floatBitsToInt(uv.y);
-    dst_data[offset + 5u] = color;
-    dst_data[offset + 6u] = light;
-}
-
 void main() {
-    uint groupBase = (gl_WorkGroupID.x + pc.groupOffset) * 3u;
+    uint groupBase = (pc.groupOffset + gl_WorkGroupID.x) * GROUP_RECORD_STRIDE;
+    uint count = uint(group_data[groupBase + GROUP_OFF_COUNT]);
     uint localIdx = gl_LocalInvocationID.x;
-    if (localIdx >= uint(group_data[groupBase + 2u])) {
+    if (localIdx >= count) {
         return;
     }
-    uint srcBase = (uint(group_data[groupBase]) + localIdx) * SRC_STRIDE;
-    uint dstBase = (uint(group_data[groupBase + 1u]) + localIdx) * 28u;
 
-    vec3 OldPosition = readVec3(srcBase);
-    vec3 Position = readVec3(srcBase + 3u);
-    vec2 Size = vec2(intBitsToFloat(src_data[srcBase + 6u]), intBitsToFloat(src_data[srcBase + 7u]));
-    vec2 UVMin = vec2(intBitsToFloat(src_data[srcBase + 8u]), intBitsToFloat(src_data[srcBase + 9u]));
-    vec2 UVMax = vec2(intBitsToFloat(src_data[srcBase + 10u]), intBitsToFloat(src_data[srcBase + 11u]));
-    int color = src_data[srcBase + 12u];
-    int light = src_data[srcBase + 13u];
-    vec3 OldRotation = readVec3(srcBase + 14u);
-    vec4 RotationAndMode = vec4(readVec3(srcBase + 17u), intBitsToFloat(src_data[srcBase + 20u]));
-    vec4 Facing = vec4(readVec3(srcBase + 21u), intBitsToFloat(src_data[srcBase + 24u]));
-    float PartialTick = pc.uPartialTick;
-    vec3 CameraOffset = vec3(pc.uPartialCameraPos_x, pc.uPartialCameraPos_y, pc.uPartialCameraPos_z);
-    vec3 CameraLeft = vec3(pc.uCameraLeft_x, pc.uCameraLeft_y, pc.uCameraLeft_z);
-    vec3 CameraUp = vec3(pc.uCameraUp_x, pc.uCameraUp_y, pc.uCameraUp_z);
-    vec4 CameraRotation = vec4(pc.rotationAndPlane[0], pc.rotationAndPlane[1], pc.rotationAndPlane[2], pc.rotationAndPlane[3]);
-    int mode = int(RotationAndMode.w);
-    vec3 center = mix(OldPosition, Position, PartialTick) + CameraOffset;
-
+    uint srcIdx = uint(group_data[groupBase + GROUP_OFF_SRC_BASE]) + localIdx;
+    uint srcBase = srcIdx * SRC_STRIDE;
+    vec3 oPos = readVec3(srcBase);
+    vec3 pos = readVec3(srcBase + 3u);
+    vec3 p = mix(oPos, pos, pc.uPartialTick);
+    vec2 size = vec2(intBitsToFloat(src_data[srcBase + 6u]), intBitsToFloat(src_data[srcBase + 7u]));
     if (PORTAL_CLIPPING) {
-        vec3 boxCenter = readVec3(srcBase + 25u);
+        vec3 boxCenter = readVec3(srcBase + SRC_OFF_CENTER);
         vec3 normal = vec3(pc.rotationAndPlane[4], pc.rotationAndPlane[5], pc.rotationAndPlane[6]);
-        boxCenter += (OldPosition - Position) * (1.0 - PartialTick);
+        boxCenter += p - pos;
         if (dot(normal, boxCenter) + pc.rotationAndPlane[7] <= 0.0) {
-            for (uint i = 0u; i < 4u; ++i) {
-                writeVertex(dstBase + 7u * i, center, vec2(0.0), color, light);
-            }
-            return;
+            size = vec2(0.0);
         }
     }
-    if (mode == 0) {
-        float nroll = -mix(OldRotation.z, RotationAndMode.z, PartialTick);
-        vec2 ss = sin(nroll) * Size;
-        vec2 cs = cos(nroll) * Size;
-        vec2 a = cs - ss.yx;
-        vec2 b = cs + ss.yx;
-        vec3 c = a.x * CameraLeft + b.y * CameraUp;
-        vec3 d = b.x * CameraLeft - a.y * CameraUp;
-        writeVertex(dstBase, center - c, UVMax, color, light);
-        writeVertex(dstBase + 7u, center - d, vec2(UVMax.x, UVMin.y), color, light);
-        writeVertex(dstBase + 14u, center + c, UVMin, color, light);
-        writeVertex(dstBase + 21u, center + d, vec2(UVMin.x, UVMax.y), color, light);
-        return;
+    vec2 uvMin = vec2(intBitsToFloat(src_data[srcBase + 8u]), intBitsToFloat(src_data[srcBase + 9u]));
+    vec2 uvMax = vec2(intBitsToFloat(src_data[srcBase + 10u]), intBitsToFloat(src_data[srcBase + 11u]));
+    int color = src_data[srcBase + 13u];
+    float roll = mix(intBitsToFloat(src_data[srcBase + 14u]), intBitsToFloat(src_data[srcBase + 15u]), pc.uPartialTick);
+    int packedLight = src_data[srcBase + SRC_OFF_LIGHT];
+    uint rotationBase = srcBase + SRC_OFF_ROTATION;
+    vec4 rotations = readVec4(rotationBase);
+    vec4 facing = readVec4(rotationBase + 4u);
+    int facingMode = src_data[rotationBase + 8u];
+
+    p += vec3(pc.uPartialCameraPos_x, pc.uPartialCameraPos_y, pc.uPartialCameraPos_z);
+    vec3 cameraLeft = vec3(pc.uCameraLeft_x, pc.uCameraLeft_y, pc.uCameraLeft_z);
+    vec3 cameraUp = vec3(pc.uCameraUp_x, pc.uCameraUp_y, pc.uCameraUp_z);
+    vec3 right, up;
+    if (facingMode == FACING_ROLL_ONLY) {
+        float s = sin(roll);
+        float cs = cos(roll);
+        right = (-cameraLeft * cs + cameraUp * s) * size.x;
+        up = (cameraLeft * s + cameraUp * cs) * size.y;
+    } else {
+        vec4 cameraRotation = vec4(pc.rotationAndPlane[0], pc.rotationAndPlane[1], pc.rotationAndPlane[2], pc.rotationAndPlane[3]);
+        vec4 q = facing;
+        if (facingMode == FACING_ROTATE_XYZ) {
+            q = cameraRotation;
+        } else if (facingMode == FACING_ROTATE_Y) {
+            q = vec4(0.0, cameraRotation.y, 0.0, cameraRotation.w);
+        } else if (facingMode == FACING_LOOKAT_XYZ || facingMode == FACING_LOOKAT_Y) {
+            q = lookAt(-p);
+            if (facingMode == FACING_LOOKAT_Y) {
+                q.xz = vec2(0.0);
+            }
+        } else if (facingMode == FACING_LOOKAT_DIRECTION) {
+            vec3 localCamera = rotate(vec4(-q.xyz, q.w), -p);
+            float r = length(localCamera.yz);
+            if (r > 0.0) {
+                vec2 halfAngle = localCamera.z >= 0.0 ? vec2(-localCamera.y, r + localCamera.z)
+                                                    : vec2(r - localCamera.z, -localCamera.y);
+                q = multiply(q, vec4(halfAngle.x, 0.0, 0.0, halfAngle.y));
+            }
+        }
+        vec3 angle = 0.5 * vec3(mix(rotations.xy, rotations.zw, pc.uPartialTick), roll);
+        q = multiply(q, vec4(sin(angle.x), 0.0, 0.0, cos(angle.x)));
+        q = multiply(q, vec4(0.0, sin(angle.y), 0.0, cos(angle.y)));
+        q = multiply(q, vec4(0.0, 0.0, sin(angle.z), cos(angle.z)));
+
+        right = rotate(q, vec3(size.x, 0.0, 0.0));
+        up = rotate(q, vec3(0.0, size.y, 0.0));
     }
 
-    vec4 q = Facing;
-    if (mode == 1) {
-        q = CameraRotation;
-    } else if (mode == 2) {
-        q = vec4(0.0, CameraRotation.y, 0.0, CameraRotation.w);
-    } else if (mode == 3 || mode == 4) {
-        q = lookAt(-center);
-        if (mode == 4) {
-            q.xz = vec2(0.0);
-        }
-    } else if (mode == 5) {
-        vec3 localCamera = rotate(vec4(-q.xyz, q.w), -center);
-        float angle = localCamera.y == 0.0 && localCamera.z == 0.0 ? 0.0 : 0.5 * atan(-localCamera.y, localCamera.z);
-        q = multiply(q, vec4(sin(angle), 0.0, 0.0, cos(angle)));
+    if (dot(cross(right, up), p) > 0.0) {
+        right = -right;
+        float u = uvMin.x;
+        uvMin.x = uvMax.x;
+        uvMax.x = u;
     }
-    vec3 angle = 0.5 * mix(OldRotation, RotationAndMode.xyz, PartialTick);
-    q = multiply(q, vec4(sin(angle.x), 0.0, 0.0, cos(angle.x)));
-    q = multiply(q, vec4(0.0, sin(angle.y), 0.0, cos(angle.y)));
-    q = multiply(q, vec4(0.0, 0.0, sin(angle.z), cos(angle.z)));
-    vec3 right = rotate(q, vec3(Size.x, 0.0, 0.0));
-    vec3 up = rotate(q, vec3(0.0, Size.y, 0.0));
-    writeVertex(dstBase, center + right - up, UVMax, color, light);
-    writeVertex(dstBase + 7u, center + right + up, vec2(UVMax.x, UVMin.y), color, light);
-    writeVertex(dstBase + 14u, center - right + up, UVMin, color, light);
-    writeVertex(dstBase + 21u, center - right - up, vec2(UVMin.x, UVMax.y), color, light);
+    vec3 c = up - right;
+    vec3 d = -up - right;
+
+    uint dstParticleBase = uint(group_data[groupBase + GROUP_OFF_DST_BASE]);
+    uint outIdx = dstParticleBase + localIdx;
+    uint dstBase = outIdx * 4u * DST_VERTEX_STRIDE;
+
+    writeVertex(dstBase, p - c, uvMax,                  color, packedLight);
+    writeVertex(dstBase + DST_VERTEX_STRIDE, p - d, vec2(uvMax.x, uvMin.y), color, packedLight);
+    writeVertex(dstBase + 2u * DST_VERTEX_STRIDE, p + c, uvMin,                  color, packedLight);
+    writeVertex(dstBase + 3u * DST_VERTEX_STRIDE, p + d, vec2(uvMin.x, uvMax.y), color, packedLight);
 }

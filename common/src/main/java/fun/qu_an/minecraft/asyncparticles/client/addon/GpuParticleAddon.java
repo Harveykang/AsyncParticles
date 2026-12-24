@@ -1,7 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.addon;
 
-import net.minecraft.client.particle.ParticleRenderType;
-
 public interface GpuParticleAddon extends LightCachedParticleAddon {
 	int oCOLOR_OFFSET = 48;
 	int oCOLOR_RED_OFFSET = oCOLOR_OFFSET;
@@ -15,7 +13,7 @@ public interface GpuParticleAddon extends LightCachedParticleAddon {
 	int COLOR_GREEN_OFFSET = COLOR_OFFSET + 1;
 	int COLOR_BLUE_OFFSET = COLOR_OFFSET + 2;
 	int COLOR_ALPHA_OFFSET = COLOR_OFFSET + 3;
-	int LIGHT_OFFSET = 56;
+	int LIGHT_OFFSET = 64;
 
 	void asyncparticles$postTick(long address, boolean appending);
 
