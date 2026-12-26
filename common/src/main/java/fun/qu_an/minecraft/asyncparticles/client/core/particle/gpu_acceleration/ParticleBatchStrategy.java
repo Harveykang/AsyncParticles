@@ -8,6 +8,7 @@ import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.vulkan.VkLayoutResult;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.world.phys.Vec3;
@@ -28,6 +29,22 @@ public class ParticleBatchStrategy implements IParticleBatchStrategy {
 	@Override
 	public IParticleBatchKey batchKey(SingleQuadParticle particle) {
 		return (IParticleBatchKey) (Object) ((GpuParticleAddon) particle).asyncparticles$getLayer();
+	}
+
+	@Override
+	public Map<IParticleBatchKey, List<SingleQuadParticle>> newAppendMap(int expected) {
+		return new Reference2ReferenceOpenHashMap<>(expected);
+	}
+
+	@Override
+	@Nullable
+	public LayerBatch find(List<LayerBatch> batches, IParticleBatchKey key) {
+		for (LayerBatch batch : batches) {
+			if (batch.key == key) {
+				return batch;
+			}
+		}
+		return null;
 	}
 
 	@Override
