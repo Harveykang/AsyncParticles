@@ -54,9 +54,17 @@ public class AsyncTickBehavior {
 	public static final int THREADS;
 
 	static {
-		CentralProcessor cpu = new SystemInfo().getHardware().getProcessor();
-		int logical = Math.min(Runtime.getRuntime().availableProcessors(), cpu.getLogicalProcessorCount());
-		int physical = Math.min(cpu.getPhysicalProcessorCount(), logical);
+		int available = Runtime.getRuntime().availableProcessors();
+		int logical;
+		int physical;
+		try {
+			CentralProcessor cpu = new SystemInfo().getHardware().getProcessor();
+			logical = Math.min(available, cpu.getLogicalProcessorCount());
+			physical = Math.min(cpu.getPhysicalProcessorCount(), logical);
+		} catch (Throwable e) {
+			LOGGER.warn("Failed to query CPU topology, using {} available processors", available, e);
+			logical = physical = available;
+		}
 		if (physical <= 2) {
 			THREADS = 1;
 		} else if (logical > physical) {
