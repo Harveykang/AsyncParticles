@@ -1,7 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle.gpu_acceleration;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.sugar.Local;
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.addon.ParticleAddon;
 import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
@@ -14,11 +12,11 @@ import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.util.ARGB;
-import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(SingleQuadParticle.class)
 public abstract class MixinSingleQuadParticle extends Particle implements GpuParticleAddon, ParticleAddon {
@@ -68,16 +66,15 @@ public abstract class MixinSingleQuadParticle extends Particle implements GpuPar
 	@Shadow
 	public abstract SingleQuadParticle.Layer getLayer();
 
-	@ModifyExpressionValue(method = "extractRotatedQuad(Lnet/minecraft/client/renderer/state/QuadParticleRenderState;Lorg/joml/Quaternionf;FFFF)V",
-		at = {
-			@At(value = "FIELD", target = "Lnet/minecraft/client/particle/SingleQuadParticle;alpha:F", opcode = Opcodes.GETFIELD),
-			@At(value = "FIELD", target = "Lnet/minecraft/client/particle/SingleQuadParticle;rCol:F", opcode = Opcodes.GETFIELD),
-			@At(value = "FIELD", target = "Lnet/minecraft/client/particle/SingleQuadParticle;gCol:F", opcode = Opcodes.GETFIELD),
-			@At(value = "FIELD", target = "Lnet/minecraft/client/particle/SingleQuadParticle;bCol:F", opcode = Opcodes.GETFIELD)
-		})
-	private static float clampExtrapolatedColor(float value, @Local(argsOnly = true, ordinal = 3) float partialTick) {
-		// ARGB masks negative channels to a byte, turning a small undershoot into a flash.
-		return partialTick > 1f ? Math.clamp(value, 0f, 1f) : value;
+	@Redirect(method = "extractRotatedQuad(Lnet/minecraft/client/renderer/state/QuadParticleRenderState;Lorg/joml/Quaternionf;FFFF)V",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ARGB;colorFromFloat(FFFF)I"))
+	private static int packColor(float a, float r, float g, float b) {
+		return ARGB.color(asyncparticles$colorChannel(a), asyncparticles$colorChannel(r), asyncparticles$colorChannel(g), asyncparticles$colorChannel(b));
+	}
+
+	@Unique
+	private static int asyncparticles$colorChannel(float value) {
+		return Math.min(255, Math.max(0, (int) (value * 255f)));
 	}
 
 	@Override

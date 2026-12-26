@@ -89,6 +89,22 @@ public class ImmPtlBatchStrategy implements IParticleBatchStrategy {
 	}
 
 	@Override
+	public Map<IParticleBatchKey, List<SingleQuadParticle>> newAppendMap(int expectedBatches) {
+		return new Object2ReferenceOpenHashMap<>(expectedBatches);
+	}
+
+	@Override
+	@Nullable
+	public LayerBatch find(List<LayerBatch> batches, IParticleBatchKey key) {
+		for (LayerBatch batch : batches) {
+			if (batch.key.equals(key)) {
+				return batch;
+			}
+		}
+		return null;
+	}
+
+	@Override
 	public IParticleRenderKey renderKey(SingleQuadParticle.Layer layer) {
 		return new ImmPtlRenderKey(layer, ImmPtlCompat.getLevelId(Minecraft.getInstance().level));
 	}
