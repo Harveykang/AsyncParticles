@@ -1,6 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration;
 
-import it.unimi.dsi.fastutil.Hash;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -8,19 +7,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Collection;
 
 public class LayerBatch {
-	// Vanilla layers use identity. Custom keys can be value records.
-	public static final Hash.Strategy<Object> KEY_STRATEGY = new Hash.Strategy<>() {
-		@Override
-		public int hashCode(Object key) {
-			return key instanceof SingleQuadParticle.Layer ? System.identityHashCode(key) : key.hashCode();
-		}
-
-		@Override
-		public boolean equals(Object a, Object b) {
-			return a == b || a != null && !(a instanceof SingleQuadParticle.Layer) && a.equals(b);
-		}
-	};
-
 	public final IParticleBatchKey key;
 	public final @Nullable ExtraData extraData;
 	public int tickOffset;    // particle index in source buffer
@@ -52,15 +38,6 @@ public class LayerBatch {
 
 	public int count() {
 		return tickCount + appendCount;
-	}
-
-	public static LayerBatch find(Collection<LayerBatch> batches, IParticleBatchKey key) {
-		for (LayerBatch batch : batches) {
-			if (KEY_STRATEGY.equals(batch.key, key)) {
-				return batch;
-			}
-		}
-		return null;
 	}
 
 	public static int totalAppendCount(Collection<LayerBatch> batches) {

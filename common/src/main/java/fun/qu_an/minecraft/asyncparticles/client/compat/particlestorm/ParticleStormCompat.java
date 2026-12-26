@@ -1,11 +1,9 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.core.backend.Backends;
-import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.GpuParticlePipelines;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.IParticleRenderer;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ParticleBufferCapacity;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.ParticleLayout;
@@ -61,10 +59,6 @@ public class ParticleStormCompat {
 			}
 			ParticleStormParticle storm = (ParticleStormParticle) molang;
 			SingleQuadParticle.Layer layer = storm.asyncparticles$getLayer();
-			RenderPipeline pipeline = layer.pipelineProvider().apply(null);
-			if (pipeline == null || !GpuParticlePipelines.isParticleFormat(pipeline.getVertexFormatBinding(0))) {
-				continue;
-			}
 			snapshot.computeIfAbsent(layer, _ -> new ReferenceArrayList<>()).add(particle);
 			storm.asyncparticles$setGpuGeneration(generation);
 			required++;
