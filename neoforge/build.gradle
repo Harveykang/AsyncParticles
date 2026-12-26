@@ -79,15 +79,6 @@ processResources {
         expand version: project.version
     }
 
-    from(project(':common').sourceSets.main.resources.srcDirs) {
-        include 'asyncparticles-common.mixins.json'
-    }
-    filesMatching('asyncparticles-common.mixins.json') {
-        filter { line ->
-            line.replaceAll(/.*"refmap".*/, '')
-        }
-    }
-
     from(generateAccessTransformer) {
         into 'META-INF'
     }

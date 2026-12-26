@@ -54,7 +54,7 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public String getRefMapperConfig() {
-		return null; // see neoforge/build.gradle:processResources:filesMatching('asyncparticles-common.mixins.json')
+		return null;
 	}
 
 	//	private static final int L = "fun.qu_an.minecraft.asyncparticles.client.mixin.".length();
