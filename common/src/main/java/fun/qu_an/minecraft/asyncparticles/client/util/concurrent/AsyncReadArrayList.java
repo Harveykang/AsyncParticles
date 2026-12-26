@@ -211,7 +211,14 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		}
 	}
 
-	private void grow(int count) {
+	public void grow(int capacity) {
+		checkOwner();
+		if (capacity > a.length) {
+			growArray(capacity - size);
+		}
+	}
+
+	private void growArray(int count) {
 		int required = Math.addExact(size, count);
 		if (required > a.length) {
 			if (required > MAX_GROW_CAPACITY) {
@@ -225,7 +232,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 	public boolean add(E value) {
 		checkOwner();
 		Objects.requireNonNull(value);
-		grow(1);
+		growArray(1);
 		write(size++, value);
 		publishSize();
 		return true;
@@ -236,7 +243,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		checkOwner();
 		Objects.checkIndex(index, size + 1);
 		Objects.requireNonNull(value);
-		grow(1);
+		growArray(1);
 		copy(a, index, index + 1, size - index);
 		write(index, value);
 		++size;
@@ -365,7 +372,7 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		if (length == 0) {
 			return;
 		}
-		grow(length);
+		growArray(length);
 		if (source == a && offset > index) {
 			source = Arrays.copyOfRange(source, offset, offset + length);
 			offset = 0;
