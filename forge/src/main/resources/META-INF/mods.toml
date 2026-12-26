@@ -12,6 +12,7 @@ description = '''
 
 '''
 logoFile = "assets/asyncparticles/icon.png"
+logoBlur = false
 
 [[dependencies.asyncparticles]]
 modId = "forge"
