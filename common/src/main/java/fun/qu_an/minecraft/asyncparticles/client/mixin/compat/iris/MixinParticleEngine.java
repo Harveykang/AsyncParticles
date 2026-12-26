@@ -1,6 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.compat.iris;
 
-import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.Object2ObjectConcurrentMap;
+import fun.qu_an.minecraft.asyncparticles.client.compat.iris.IrisParticleIdMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectFunctions;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import net.minecraft.client.particle.ParticleEngine;
@@ -20,7 +20,7 @@ public class MixinParticleEngine {
 	@Inject(method = "<clinit>", at = @At("RETURN"))
 	private static void onClinit(CallbackInfo ci) {
 		if (!(PARTICLE_IDS instanceof Object2ObjectFunctions.SynchronizedFunction)) {
-			PARTICLE_IDS = new Object2ObjectConcurrentMap<>(PARTICLE_IDS);
+			PARTICLE_IDS = new IrisParticleIdMap<>(PARTICLE_IDS);
 		}
 	}
 }
