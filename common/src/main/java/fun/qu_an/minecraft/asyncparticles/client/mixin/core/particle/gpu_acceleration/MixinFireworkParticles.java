@@ -1,6 +1,5 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.core.particle.gpu_acceleration;
 
-import com.llamalad7.mixinextras.sugar.Local;
 import fun.qu_an.minecraft.asyncparticles.client.addon.GpuParticleAddon;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.FireworkParticles;
@@ -8,8 +7,6 @@ import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.util.FastColor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 public class MixinFireworkParticles {
 	@Mixin(FireworkParticles.SparkParticle.class)
@@ -31,12 +28,6 @@ public class MixinFireworkParticles {
 	public static abstract class OverlayParticle extends TextureSheetParticle implements GpuParticleAddon {
 		protected OverlayParticle(ClientLevel level, double x, double y, double z) {
 			super(level, x, y, z);
-		}
-
-		@ModifyArg(method = "render", at = @At(value = "INVOKE",
-			target = "Lnet/minecraft/client/particle/FireworkParticles$OverlayParticle;setAlpha(F)V"))
-		private static float clampExtrapolatedAlpha(float alpha, @Local(argsOnly = true) float partialTick) {
-			return partialTick > 1f ? Math.clamp(alpha, 0f, 1f) : alpha;
 		}
 
 		public int asyncparticles$getOColor() {

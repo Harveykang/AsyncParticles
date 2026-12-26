@@ -32,6 +32,10 @@ public class ParticleHelper {
 	public static final IntParticleThreadLocal DESTRUCTION_LIGHT_CACHE = new IntParticleThreadLocal(ThreadUtil::isOnMainThread, NO_CACHED_LIGHT);
 	public static final IntParticleThreadLocal GPU_PARTICLE_PHASE = new IntParticleThreadLocal(ThreadUtil::isOnMainThread, 0);
 
+	public static int colorChannel(float value) {
+		return Math.min(255, Math.max(0, (int) (value * 255f)));
+	}
+
 	public static <T extends Particle> Queue<T> newParticleQueue() {
 		return newParticleQueue(16);
 	}

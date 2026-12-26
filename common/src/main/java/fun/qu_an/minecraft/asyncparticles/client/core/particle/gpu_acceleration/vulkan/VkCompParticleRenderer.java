@@ -14,7 +14,6 @@ import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.
 import fun.qu_an.minecraft.asyncparticles.client.mixin.compat.vulkanmod.AccessorBuffer;
 import fun.qu_an.minecraft.asyncparticles.client.util.MemStackUtil;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.ThreadUtil;
-import it.unimi.dsi.fastutil.objects.Object2ReferenceOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.ParticleRenderType;
@@ -169,11 +168,7 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 		int offset = capacity * vertexSize;
 		long bufferAddress = MemoryUtil.memAddress(mappedBuffer) + offset;
 
-		Map<IParticleBatchKey, List<TextureSheetParticle>> layerMap = new Object2ReferenceOpenCustomHashMap<>(batches.size(), LayerBatch.KEY_STRATEGY);
-		for (int i = end - appendCount; i < end; i++) {
-			TextureSheetParticle p = pending.get(i);
-			layerMap.computeIfAbsent(batchStrategy.batchKey(p), a -> new ReferenceArrayList<>()).add(p);
-		}
+		Map<IParticleBatchKey, List<TextureSheetParticle>> layerMap = batchStrategy.groupAppends(pending, end, appendCount, batches.size());
 
 		int baseCount = 0;
 		int baseWrite = 0;
@@ -182,7 +177,7 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 			for (Map.Entry<IParticleBatchKey, List<TextureSheetParticle>> entry : layerMap.entrySet()) {
 				IParticleBatchKey key = entry.getKey();
 				List<TextureSheetParticle> list = entry.getValue();
-				LayerBatch batch = LayerBatch.find(batches, key);
+				LayerBatch batch = batchStrategy.find(batches, key);
 				int layerAppend = list.size();
 				if (batch == null) {
 					batch = new LayerBatch(key);
@@ -190,7 +185,9 @@ public class VkCompParticleRenderer<C> implements IParticleRenderer {
 				}
 				batch.appendOffset = baseCount;
 				batch.appendCount = layerAppend;
+
 				particlePipeline.extractBatch(renderContext, list, batch, address, bufferAddress + baseWrite, camPos, true);
+
 				baseWrite += layerAppend * vertexSize;
 				baseCount += layerAppend;
 			}

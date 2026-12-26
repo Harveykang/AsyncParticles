@@ -7,6 +7,7 @@ import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.vulkan.VkLayoutResult;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.TextureSheetParticle;
@@ -28,6 +29,22 @@ public class ParticleBatchStrategy implements IParticleBatchStrategy {
 	@Override
 	public IParticleBatchKey batchKey(TextureSheetParticle particle) {
 		return (IParticleBatchKey) particle.getRenderType();
+	}
+
+	@Override
+	public Map<IParticleBatchKey, List<TextureSheetParticle>> newAppendMap(int expected) {
+		return new Reference2ReferenceOpenHashMap<>(expected);
+	}
+
+	@Override
+	@Nullable
+	public LayerBatch find(List<LayerBatch> batches, IParticleBatchKey key) {
+		for (LayerBatch batch : batches) {
+			if (batch.key == key) {
+				return batch;
+			}
+		}
+		return null;
 	}
 
 	@Override
