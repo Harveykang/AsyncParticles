@@ -211,6 +211,14 @@ public final class AsyncReadArrayList<E> extends ObjectArrayList<E> {
 		}
 	}
 
+	@Override
+	public void grow(int capacity) {
+		checkOwner();
+		if (capacity > a.length) {
+			growArray(capacity - size);
+		}
+	}
+
 	private void growArray(int count) {
 		int required = Math.addExact(size, count);
 		if (required > a.length) {
