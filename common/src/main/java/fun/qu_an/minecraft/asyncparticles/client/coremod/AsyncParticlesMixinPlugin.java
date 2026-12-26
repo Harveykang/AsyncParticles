@@ -123,6 +123,7 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 				case "cloth_config" -> CLOTH_CONFIG_LOADED;
 				case "photon_editor" -> PHOTON_EDITOR_LOADED;
 				case "shimmer" -> SHIMMER_LOADED;
+				case "sodium" -> SODIUM_LOADED || FORGE_EMBEDDIUM_LOADED;
 				case "immediatelyfast" -> IMMEDIATELY_FAST_LOADED;
 				case "figura" -> FIGURA_LOADED;
 				case "immersive_portals" -> ImmPtlEarlyCompat.AVAILABLE;

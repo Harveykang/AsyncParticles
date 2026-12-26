@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlBatchStrategy;
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleTransformFeedbackShader;
+import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.TextureSheetParticle;
@@ -24,6 +25,30 @@ public interface IParticleBatchStrategy {
 	}
 
 	IParticleBatchKey batchKey(TextureSheetParticle particle);
+
+	Map<IParticleBatchKey, List<TextureSheetParticle>> newAppendMap(int expectedBatches);
+
+	default Map<IParticleBatchKey, List<TextureSheetParticle>> groupAppends(
+		List<TextureSheetParticle> pending, int end, int appendCount, int expectedBatches) {
+		Map<IParticleBatchKey, List<TextureSheetParticle>> grouped = newAppendMap(expectedBatches);
+
+		int size = Math.min(appendCount, 128);
+		for (int i = end - appendCount; i < end; i++) {
+			TextureSheetParticle particle = pending.get(i);
+			IParticleBatchKey key = batchKey(particle);
+			List<TextureSheetParticle> list = grouped.get(key);
+			if (list == null) {
+				list = new ReferenceArrayList<>(size);
+				grouped.put(key, list);
+			}
+			list.add(particle);
+		}
+
+		return grouped;
+	}
+
+	@Nullable
+	LayerBatch find(List<LayerBatch> batches, IParticleBatchKey key);
 
 	IParticleRenderKey renderKey(ParticleRenderType layer);
 

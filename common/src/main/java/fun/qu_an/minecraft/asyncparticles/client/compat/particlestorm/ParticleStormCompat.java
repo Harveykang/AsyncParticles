@@ -1,7 +1,6 @@
 package fun.qu_an.minecraft.asyncparticles.client.compat.particlestorm;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import fun.qu_an.minecraft.asyncparticles.client.config.ComputeExecutionStage;
 import fun.qu_an.minecraft.asyncparticles.client.config.ConfigHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
@@ -186,8 +185,7 @@ public class ParticleStormCompat {
 	public static @Nullable Iterator<IMolangParticleInstance> render(ParticleRenderType type, Camera camera, float partialTick) {
 		List<IMolangParticleInstance> cpu = CPU_PARTICLES.get(type);
 		if (cpu == null || !ConfigHelper.isParticleStormGpuRendering() || !hasGpuParticles()
-			|| RenderSystem.getShader() == null
-			|| RenderSystem.getShader().getVertexFormat() != DefaultVertexFormat.PARTICLE) {
+			|| RenderSystem.getShader() == null) {
 			return null;
 		}
 		if (ConfigHelper.getComputeExecutionStage() == ComputeExecutionStage.PARTICLE_RENDERING) {

@@ -13,6 +13,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
+import static fun.qu_an.minecraft.asyncparticles.client.core.particle.ParticleHelper.packColorABGR;
+
 @Mixin(value = SingleQuadParticle.class, priority = 1010)
 public abstract class MixinSingleQuadParticleMixin implements LightCachedParticleAddon {
 	@Dynamic
@@ -31,6 +33,14 @@ public abstract class MixinSingleQuadParticleMixin implements LightCachedParticl
 			// chunk not loaded yet maybe, ignore
 			return 0;
 		}
+	}
+
+	@Dynamic
+	@TargetHandler(mixin = "com.moepus.flerovium.mixins.Particle.SingleQuadParticleMixin", name = "renderFast")
+	@Redirect(method = "@MixinSquared:Handler", require = 0, remap = false,
+		at = @At(value = "INVOKE", target = "Lnet/caffeinemc/mods/sodium/api/util/ColorABGR;pack(FFFF)I"))
+	private int packColor(float r, float g, float b, float a) {
+		return packColorABGR(r, g, b, a);
 	}
 
 	/**

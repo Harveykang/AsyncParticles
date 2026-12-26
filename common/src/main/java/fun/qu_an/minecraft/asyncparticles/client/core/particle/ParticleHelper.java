@@ -23,6 +23,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.util.FastColor;
 import net.minecraft.world.level.chunk.MissingPaletteEntryException;
 
 import java.util.Queue;
@@ -31,6 +32,14 @@ public class ParticleHelper {
 	private static final int NO_CACHED_LIGHT = -1;
 	public static final IntParticleThreadLocal DESTRUCTION_LIGHT_CACHE = new IntParticleThreadLocal(ThreadUtil::isOnMainThread, NO_CACHED_LIGHT);
 	public static final IntParticleThreadLocal GPU_PARTICLE_PHASE = new IntParticleThreadLocal(ThreadUtil::isOnMainThread, 0);
+
+	public static int colorChannel(float value) {
+		return Math.min(255, Math.max(0, (int) (value * 255f)));
+	}
+
+	public static int packColorABGR(float r, float g, float b, float a) {
+		return FastColor.ABGR32.color(colorChannel(a), colorChannel(b), colorChannel(g), colorChannel(r));
+	}
 
 	public static <T extends Particle> Queue<T> newParticleQueue() {
 		return newParticleQueue(16);
