@@ -54,7 +54,7 @@ public class AsyncParticlesMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public String getRefMapperConfig() {
-		return IS_FORGE ? null : "fabric-asyncparticles-common-refmap.json";
+		return null;
 	}
 
 	//	private static final int L = "fun.qu_an.minecraft.asyncparticles.client.mixin.".length();
