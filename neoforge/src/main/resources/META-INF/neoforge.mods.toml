@@ -11,6 +11,8 @@ authors = "Harvey_Husky"
 description = '''
 '''
 logoFile = "assets/asyncparticles/icon.png"
+logoBlur = false
+iconFile = "assets/asyncparticles/icon.png"
 
 [[dependencies.asyncparticles]]
 modId = "neoforge"
