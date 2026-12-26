@@ -5,6 +5,7 @@ import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtl
 import fun.qu_an.minecraft.asyncparticles.client.compat.immersive_portals.ImmPtlEarlyCompat;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.opengl.ParticleTransformFeedbackShader;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.gpu_acceleration.vulkan.VkLayoutResult;
+import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.world.phys.Vec3;
@@ -26,6 +27,30 @@ public interface IParticleBatchStrategy {
 	}
 
 	IParticleBatchKey batchKey(SingleQuadParticle particle);
+
+	Map<IParticleBatchKey, List<SingleQuadParticle>> newAppendMap(int expectedBatches);
+
+	default Map<IParticleBatchKey, List<SingleQuadParticle>> groupAppends(
+		List<SingleQuadParticle> pending, int end, int appendCount, int expectedBatches) {
+		Map<IParticleBatchKey, List<SingleQuadParticle>> grouped = newAppendMap(expectedBatches);
+
+		int size = Math.min(appendCount, 128);
+		for (int i = end - appendCount; i < end; i++) {
+			SingleQuadParticle particle = pending.get(i);
+			IParticleBatchKey key = batchKey(particle);
+			List<SingleQuadParticle> list = grouped.get(key);
+			if (list == null) {
+				list = new ReferenceArrayList<>(size);
+				grouped.put(key, list);
+			}
+			list.add(particle);
+		}
+
+		return grouped;
+	}
+
+	@Nullable
+	LayerBatch find(List<LayerBatch> batches, IParticleBatchKey key);
 
 	IParticleRenderKey renderKey(SingleQuadParticle.Layer layer);
 
