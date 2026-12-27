@@ -87,7 +87,7 @@ public class ModListHelper {
 	/* Cloth Config */
 	public static final boolean CLOTH_CONFIG_LOADED = isModLoaded("cloth_config") || isModLoaded("cloth-config");
 	/* Photon Editor */
-	public static final boolean PHOTON_EDITOR_LOADED = isModLoaded("photon");
+	public static final boolean FORGE_PHOTON_EDITOR_LOADED = isForgeModLoaded("photon");
 	/* Fluffy Fur */
 	public static final boolean FLUFFY_FUR_LOADED = isModLoaded("fluffy_fur");
 	public static final boolean FORGE_FLUFFY_FUR_LOADED = isForgeModLoaded("fluffy_fur");

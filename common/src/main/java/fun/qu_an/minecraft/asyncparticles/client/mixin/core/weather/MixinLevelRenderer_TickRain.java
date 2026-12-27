@@ -14,7 +14,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-@Mixin(LevelRenderer.class)
+// Lower priority for fail-safe
+@Mixin(value = LevelRenderer.class, priority = 900)
 public class MixinLevelRenderer_TickRain {
 	@WrapMethod(method = "tickRain")
 	private void wrapTickRain(Camera camera, Operation<Void> original) {

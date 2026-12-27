@@ -45,6 +45,7 @@ public class AsyncParticlesMixinPluginForge implements IMixinConfigPlugin {
 				case "embeddium" -> FORGE_EMBEDDIUM_LOADED;
 				case "epicacg" -> FORGE_EPICACG_LOADED;
 				case "gateways" -> FORGE_GATEWAYS_LOADED;
+				case "photon_editor" -> FORGE_PHOTON_EDITOR_LOADED && !IRIS_LIKE_LOADED;
 				case "subtle_effects" -> FORGE_SUBTLE_EFFECTS_LOADED;
 				case "weather2" -> FORGE_WEATHER2_LOADED;
 				case "weather2_vs" -> FORGE_WEATHER2_LOADED && VS_LOADED;

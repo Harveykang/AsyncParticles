@@ -167,7 +167,6 @@ public class AsyncParticlesMixinConfig {
 		{
 			particle$lockProvider.add("yesman.epicfight.client.particle.TrailParticle");
 			particle$lockProvider.add("yesman.epicfight.client.particle.AbstractTrailParticle");
-			particle$lockProvider.add("com.lowdragmc.photon.client.gameobject.FXObject");
 		}
 
 		private Set<String> particle$lockRequired = new LinkedHashSet<>();
@@ -175,7 +174,6 @@ public class AsyncParticlesMixinConfig {
 		{
 			particle$lockRequired.add("yesman.epicfight.client.particle.TrailParticle");
 			particle$lockRequired.add("yesman.epicfight.client.particle.AbstractTrailParticle");
-			particle$lockRequired.add("com.lowdragmc.photon.client.gameobject.FXObject");
 		}
 
 		private Set<String> replaceRandom = new LinkedHashSet<>();

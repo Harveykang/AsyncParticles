@@ -363,6 +363,8 @@ public class AsyncParticlesConfig {
 				syncParticleClasses.add("com.endertech.minecraft.mods.adchimneys.particles.ModernSmokeParticle$Instance");
 				syncParticleClasses.add("net.magister.liberanimalium.render.gpu.GpuParticles$Anchor");
 				syncParticleClasses.add("com.mna.particles.trail.FXTrail");
+				syncParticleClasses.add("com.lowdragmc.photon.client.gameobject.FXObject$1");
+				syncParticleClasses.add("com.lowdragmc.photon.client.gameobject.emitter.ParticleQueueRenderType");
 			}
 
 			private void flat() {
