@@ -173,6 +173,8 @@
   "gui.asyncparticles.revert": "还原",
   "chat.asyncparticles.warn.get_block_entity_off_main_thread": "检测到在粒子线程访问方块实体（BlockEntity）数据。\n你可能需要启用“%s”，建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
   "chat.asyncparticles.warn.get_entities_off_main_thread": "检测到粒子线程查询实体（Entity）。\n你可能需要启用“%s”，建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
+  "chat.asyncparticles.warn.unsupported_entity_list": "“%s”不支持修改过的 ClassInstanceMultiMap，因此拦截了粒子线程上的查询。\n请将此问题报告到 %s，并附上 latest.log。",
+  "chat.asyncparticles.warn.unsupported_entity_list.disabled": "“%s”不支持修改过的 ClassInstanceMultiMap，因此拦截了粒子线程上的查询并临时禁用了“%s”。\n请将此问题报告到 %s，并附上 latest.log。",
   "chat.asyncparticles.warn.worker_access_legacy_random": "粒子线程和其他线程使用了同一个 LegacyRandomSource。\n你可能需要启用“%s”。建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
   "chat.asyncparticles.warn.worker_access_legacy_random.unexpected": "粒子线程和其他线程使用了同一个 LegacyRandomSource。\n建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",
   "chat.asyncparticles.warn.entity_lifecycle_on_particle_thread": "粒子线程尝试执行实体生命周期操作。\n已在内部临时禁用“%s”。建议将此错误报告到 %s，并附上 latest.log 以获取更准确的建议，这有助于作者定位并修复潜在问题。",

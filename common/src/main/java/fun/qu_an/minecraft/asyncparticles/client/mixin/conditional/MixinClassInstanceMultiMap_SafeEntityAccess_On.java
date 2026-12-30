@@ -1,11 +1,15 @@
 package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
+import com.google.common.collect.Collections2;
 import com.llamalad7.mixinextras.expression.Definition;
 import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
+import fun.qu_an.minecraft.asyncparticles.client.compat.performant.PerformantCompat;
+import fun.qu_an.minecraft.asyncparticles.client.core.Diagnostic;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.AsyncReadArrayList;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.EntityIndexRequests;
 import fun.qu_an.minecraft.asyncparticles.client.util.concurrent.SingleWriterClassCache;
@@ -20,12 +24,18 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @Mixin(value = ClassInstanceMultiMap.class, priority = 1500)
 public class MixinClassInstanceMultiMap_SafeEntityAccess_On {
+	@Final
+	@Shadow
+	private Class<?> baseClass;
+
 	@Final
 	@Mutable
 	@Shadow
@@ -39,7 +49,7 @@ public class MixinClassInstanceMultiMap_SafeEntityAccess_On {
 	@Inject(method = "<init>", at = @At("RETURN"))
 	private void newHashMap(Class<?> baseClass, CallbackInfo ci) {
 		// FIXME Other mods may require concurrent writes.
-		if (!ThreadUtil.isOnMainThread() || byClass instanceof ConcurrentMap<?, ?>) {
+		if (ModListHelper.PERFORMANT_LOADED || !ThreadUtil.isOnMainThread() || byClass instanceof ConcurrentMap<?, ?>) {
 			return;
 		}
 		AsyncReadArrayList<?> instances = new AsyncReadArrayList<>(allInstances, true, ThreadUtil::isOnMainThread);
@@ -63,8 +73,14 @@ public class MixinClassInstanceMultiMap_SafeEntityAccess_On {
 
 	@WrapMethod(method = "find")
 	private <T> Collection<T> asyncparticles$find(Class<T> type, Operation<Collection<T>> original) {
-		if (!ThreadUtil.isOnClientTickThread() || !(byClass instanceof SingleWriterClassCache cache)) {
+		if (!ThreadUtil.isOnClientTickThread()) {
 			return original.call(type);
+		}
+		if (!(byClass instanceof SingleWriterClassCache cache)) {
+			if (!ThreadUtil.isOnParticleThread()) {
+				return original.call(type);
+			}
+			return asyncparticles$fallbackFind(type);
 		}
 		if (((AsyncReadArrayList<?>) allInstances).isOwnerThread()) {
 			int generation = cache.generation();
@@ -74,5 +90,20 @@ public class MixinClassInstanceMultiMap_SafeEntityAccess_On {
 		}
 		Collection<T> cached = cache.cachedReadView(type);
 		return cached != null ? cached : EntityIndexRequests.requestIndex(cache, type, (ClassInstanceMultiMap<?>) (Object) this);
+	}
+
+	private <T> Collection<T> asyncparticles$fallbackFind(Class<T> type) {
+		List<?> instances = allInstances;
+		if (ModListHelper.PERFORMANT_LOADED) {
+			return PerformantCompat.find(instances, baseClass, type);
+		}
+		Diagnostic.illegalEntityStorageAccess();
+		if (instances instanceof AsyncReadArrayList<?> aral) {
+			return aral.filteredView(type);
+		}
+		if (instances instanceof CopyOnWriteArrayList<?>) {
+			return Collections.unmodifiableCollection(Collections2.filter((List<T>) instances, type::isInstance));
+		}
+		return Collections.emptyList();
 	}
 }

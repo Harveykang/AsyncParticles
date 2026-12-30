@@ -101,23 +101,91 @@ public class Diagnostic {
 	}
 
 	public static void illegalEntityStorageAccess() {
-		if (ThreadUtil.isOnParticleThread()) {
+		if (!ThreadUtil.isOnParticleThread()) {
+			return;
+		}
+		if (!MixinConfigHelper.isSafeEntityAccess()) {
 			switch (AsyncTickBehavior.PHASE.get()) {
 				case ANIMATE_TICK -> errorAsyncAnimateTick(new IllegalStateException(""));
 				case WEATHER_TICK -> errorAsyncWeatherTick(new IllegalStateException(""));
 				default -> {
-					if (!illegalEntityStorageAccess) {
-						LOGGER.error("""
-							[AsyncParticles] Entity storage accessed off the main thread!
-							Consider enabling 'safeEntityAccess'.""", new IllegalStateException(""));
-						sendChat(() -> Component.literal("[AsyncParticles] ").append(
-							Component.translatable("chat.asyncparticles.warn.get_entities_off_main_thread",
-								Component.translatable("config.asyncparticles.mixin.safeEntityAccess"),
-								Component.literal("GitHub Issue")
-									.withStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, AsyncParticlesClient.ISSUE_URL)))
-									.withStyle(ChatFormatting.UNDERLINE))));
+					synchronized (PARTICLE_TICK_ERROR_LOCK) {
+						if (illegalEntityStorageAccess) {
+							return;
+						}
 						illegalEntityStorageAccess = true;
 					}
+					LOGGER.error("""
+										 [AsyncParticles] Entity storage accessed off the main thread!
+										 Consider enabling 'safeEntityAccess'.""", new IllegalStateException(""));
+					sendChat(() -> Component.literal("[AsyncParticles] ").append(
+						Component.translatable("chat.asyncparticles.warn.get_entities_off_main_thread",
+							Component.translatable("config.asyncparticles.mixin.safeEntityAccess"),
+							Component.literal("GitHub Issue")
+							.withStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, AsyncParticlesClient.ISSUE_URL)))
+							.withStyle(ChatFormatting.UNDERLINE))));
+				}
+			}
+		} else {
+			switch (AsyncTickBehavior.PHASE.get()) {
+				case ANIMATE_TICK -> {
+					synchronized (PARTICLE_TICK_ERROR_LOCK) {
+						if (temporaryMark_disableAnimationTick) {
+							return;
+						}
+						temporaryMark_disableAnimationTick = true;
+					}
+					LOGGER.error("[AsyncParticles] Safe Entity Access blocked a query on an unsupported entity list. Temporarily disabled 'Async Animation Tick'.",
+								 new IllegalStateException(""));
+					sendChat(() -> {
+						Component issue = Component.literal("GitHub Issue")
+							.withStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, AsyncParticlesClient.ISSUE_URL)))
+							.withStyle(ChatFormatting.UNDERLINE);
+						return Component.literal("[AsyncParticles] ")
+							.append(Component.translatable("chat.asyncparticles.warn.unsupported_entity_list.disabled",
+														   Component.translatable("config.asyncparticles.mixin.safeEntityAccess"),
+														   Component.translatable("config.asyncparticles.tick.animationTickMode"),
+														   issue));
+					});
+				}
+				case WEATHER_TICK -> {
+					synchronized (PARTICLE_TICK_ERROR_LOCK) {
+						if (temporaryMark_disableAsyncRainTick) {
+							return;
+						}
+						temporaryMark_disableAsyncRainTick = true;
+					}
+					LOGGER.error("[AsyncParticles] Safe Entity Access blocked a query on an unsupported entity list. Temporarily disabled 'Async Weather Tick'.",
+								 new IllegalStateException(""));
+					sendChat(() -> {
+						Component issue = Component.literal("GitHub Issue")
+							.withStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, AsyncParticlesClient.ISSUE_URL)))
+							.withStyle(ChatFormatting.UNDERLINE);
+						return Component.literal("[AsyncParticles] ")
+							.append(Component.translatable("chat.asyncparticles.warn.unsupported_entity_list.disabled",
+														   Component.translatable("config.asyncparticles.mixin.safeEntityAccess"),
+														   Component.translatable("config.asyncparticles.tick.tickWeatherAsync"),
+														   issue));
+					});
+				}
+				default -> {
+					synchronized (PARTICLE_TICK_ERROR_LOCK) {
+						if (illegalEntityStorageAccess) {
+							return;
+						}
+						illegalEntityStorageAccess = true;
+					}
+					LOGGER.error("[AsyncParticles] Safe Entity Access blocked a query on an unsupported entity list.",
+								 new IllegalStateException(""));
+					sendChat(() -> {
+						Component issue = Component.literal("GitHub Issue")
+							.withStyle(Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, AsyncParticlesClient.ISSUE_URL)))
+							.withStyle(ChatFormatting.UNDERLINE);
+						return Component.literal("[AsyncParticles] ")
+							.append(Component.translatable("chat.asyncparticles.warn.unsupported_entity_list",
+														   Component.translatable("config.asyncparticles.mixin.safeEntityAccess"),
+														   issue));
+					});
 				}
 			}
 		}

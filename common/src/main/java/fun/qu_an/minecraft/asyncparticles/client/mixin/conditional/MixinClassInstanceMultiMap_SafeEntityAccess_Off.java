@@ -2,10 +2,12 @@ package fun.qu_an.minecraft.asyncparticles.client.mixin.conditional;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import fun.qu_an.minecraft.asyncparticles.client.compat.ModListHelper;
 import fun.qu_an.minecraft.asyncparticles.client.core.particle.EntityStorageHelper;
 import net.minecraft.util.ClassInstanceMultiMap;
 import org.spongepowered.asm.mixin.*;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
@@ -34,6 +36,6 @@ public class MixinClassInstanceMultiMap_SafeEntityAccess_Off {
 		if (!EntityStorageHelper.isReadBlocked()) {
 			return original.call(class_);
 		}
-		return Collections.emptyList();
+		return ModListHelper.PERFORMANT_LOADED ? new ArrayList<>(0) : Collections.emptyList();
 	}
 }

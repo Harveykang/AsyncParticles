@@ -66,6 +66,8 @@ public class ModListHelper {
 	public static final boolean FORGE_PARTICULAR_LOADED = isForgeModLoaded("particular");
 	/* Physics Mod */
 	public static final boolean PHYSICSMOD_LOADED = isModLoaded("physicsmod");
+	/* Performant */
+	public static final boolean PERFORMANT_LOADED = isModLoaded("perf");
 	/* A Good Place */
 	public static final boolean A_GOOD_PLACE_LOADED = isModLoaded("a_good_place");
 	/* Modern UI */

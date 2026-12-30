@@ -147,6 +147,7 @@
     "core.particle.tick.MixinMinecraft",
     "core.particle.tick.MixinParticleEngine",
     "core.weather.MixinLevelRenderer_TickRain",
+    "core.weather.MixinLevelRenderer_TickRain_Early",
     "core.weather.MixinLevelRenderer_WeatherCulling",
     "fabric.compat.loot_beams_up.MixinParticleRenderType",
     "fabric.compat.sodium_extra.MixinParticleEngine",

@@ -12,6 +12,9 @@ import net.minecraft.world.level.entity.EntitySectionStorage;
 import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Collections;
 import java.util.stream.LongStream;
@@ -19,9 +22,11 @@ import java.util.stream.Stream;
 
 @Mixin(value = EntitySectionStorage.class, priority = 1500)
 public class MixinEntitySectionStorage_SafeEntityAccess_Off<T extends EntityAccess> {
-	@WrapMethod(method = "getSection")
-	private EntitySection<T> onGetSection(long pos, Operation<EntitySection<T>> original) {
-		return EntityStorageHelper.isReadBlocked() ? null : original.call(pos);
+	@Inject(method = "getSection", at = @At("HEAD"), cancellable = true)
+	private void onGetSection(CallbackInfoReturnable<EntitySection<T>> cir) {
+		if (EntityStorageHelper.isReadBlocked()) {
+			cir.cancel();
+		}
 	}
 
 	@WrapMethod(method = "getAllChunksWithExistingSections")

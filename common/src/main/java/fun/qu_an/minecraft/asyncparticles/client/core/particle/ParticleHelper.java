@@ -34,11 +34,37 @@ public class ParticleHelper {
 	public static final IntParticleThreadLocal GPU_PARTICLE_PHASE = new IntParticleThreadLocal(ThreadUtil::isOnMainThread, 0);
 
 	public static int colorChannel(float value) {
-		return Math.min(255, Math.max(0, (int) (value * 255f)));
+		return clampChannel((int) (value * 255f));
+	}
+
+	private static int clampChannel(int value) {
+		return Math.min(255, Math.max(0, value));
+	}
+
+	public static int packColorARGB(float r, float g, float b, float a) {
+		int red = (int) (r * 255f);
+		int green = (int) (g * 255f);
+		int blue = (int) (b * 255f);
+		int alpha = (int) (a * 255f);
+
+		if (((red | green | blue | alpha) & ~255) == 0) {
+			return FastColor.ARGB32.color(alpha, red, green, blue);
+		}
+
+		return packOverflowColor(red, green, blue, alpha);
+	}
+
+	private static int packOverflowColor(int red, int green, int blue, int alpha) {
+		// Linear extrapolation with partialTick in [1, 2] stays within [-255, 510].
+		int range = (red + 255) | (green + 255) | (blue + 255)
+			| (510 - red) | (510 - green) | (510 - blue);
+		int mask = range < 0 ? 255 : -1;
+		return FastColor.ARGB32.color(clampChannel(alpha),
+			clampChannel(red & mask), clampChannel(green & mask), clampChannel(blue & mask));
 	}
 
 	public static int packColorABGR(float r, float g, float b, float a) {
-		return FastColor.ABGR32.color(colorChannel(a), colorChannel(b), colorChannel(g), colorChannel(r));
+		return packColorARGB(b, g, r, a);
 	}
 
 	public static <T extends Particle> Queue<T> newParticleQueue() {
